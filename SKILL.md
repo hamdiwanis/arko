@@ -39,7 +39,7 @@ node start dot                                         # start marker; `node don
 grid gap_x="REST, events",30 gap_y=44                  # optional; one value per gap, in order
   web api    db                                        # rows of ids, indented;  - = empty cell
   -   worker db                                        # an id repeated in neighbouring cells spans them
-group ours service "Our cluster" api worker db         # a titled panel around nodes; groups may nest
+group ours service "Our cluster" api worker db         # a panel around nodes, titled in its kind's colour; may nest
 link a1 web api "REST"                                 # an arrow by the simplest route; the label is optional
 link a2 api web "events" shift=10 dashed               # options go after the label
 link a3 paid paid "retry" side=r                       # a node back to itself: a loop on side t (default), b, l or r
@@ -58,13 +58,13 @@ seq
     end
   end
 
-legend screen="client" service="our code" line="answer",dashed line="creates",thick
+legend screen="client" service="our code" line="answer",dashed line="creates",thick  # line="x": solid
 animate out-animated.svg "Title"                       # only when wanted, see below
   frame "1 · The browser asks" nodes=web,api edges=a1
 ```
 
-- **Kinds**: `service` `screen` `store` `external` `runtime` for things; `neutral` `good` `bad` `held` for
-  states. Actors and legends use the same kinds.
+- **Kinds**: `service` `screen` `store` `external` `runtime` (queues, topics, schedulers) for things;
+  `neutral` `good` `bad` `held` for states. Actors and legends use the same kinds.
 - **Gaps**: a value is the longest arrow label crossing that gap, in quotes, or a number of pixels, or
   `-` for the default (40 across, 44 down, which holds a vertical arrow with its label beside it).
 - **Link options**: `shift=-10` and `shift=10` for two arrows between the same pair (merge a third into
@@ -84,15 +84,14 @@ animate out-animated.svg "Title"                       # only when wanted, see b
   three words. Detail goes in the caption. Never shorten a name the reader will search for.
 - **Width**: aim for 900px or less (the printed line tells you). Three columns of two-line nodes is about
   the limit, so prefer more rows to more columns: put stores and outside systems below, not beside.
-- **Group titles** are one or two words: the title sits at the group's top left, and the checker reports
-  an arrow that runs through it (shorten the title then).
+- **Group titles** are one or two words.
 - **Merge identical arrows**: if every node in a group uses the same store, draw one arrow from the group.
 - **Colour means kind of thing.** Add a legend when two or more kinds or line styles appear.
 - **Logos** only when a node *is* that third-party technology: `postgresql`, `redis`, `anthropic`,
   `claude` are bundled; another comes from `https://cdn.simpleicons.org/<slug>` saved as
   `assets/logos/<slug>.svg`. No logo is better than a guessed one.
-- **Styles**: `aurora` unless the user names another: add a line `style aurora-dark`, `style classic` or
-  `style dark`. Nothing else changes.
+- **Styles**: by default light, and dark where the reader's system is. Only for a style the user names,
+  add a line `style aurora` (light only), `style aurora-dark`, `style classic` or `style dark`.
 - **Animation** only when there is an order to follow (a request through a system, an entity through its
   states), and always beside the still, never instead of it. Four to eight frames, each lighting the
   arrows of one step and the nodes at their ends, with a short numbered caption.

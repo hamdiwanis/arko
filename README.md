@@ -1,7 +1,4 @@
-<h1><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-  <img src="docs/logo.svg" alt="Arko" height="56">
-</picture></h1>
+<h1><img src="docs/logo.svg" alt="Arko" height="72"></h1>
 
 A Claude skill that draws diagrams as hand-laid SVG: every box and arrow is placed on purpose, a checker
 catches crossings and overflow before you see them, and the result fits a document without scrolling.
@@ -117,10 +114,13 @@ python3 scripts/arko.py --spec diagram.svg > diagram.txt   # get the spec out, e
 python3 scripts/arko.py diagram.txt                        # draw diagram.svg again, the spec back inside
 ```
 
-### Four styles at no extra cost
+### Light and dark in one file, and four styles
 
-`aurora` is the default. Ask for `aurora-dark`, `classic` or `dark` by name. A style is one line of the spec:
-the guide Claude reads is the same single page whichever you use, and it never opens the style files.
+By default a diagram is `aurora`, and `aurora-dark` where the reader's system or browser is set to dark: one
+SVG holds both. It follows that setting, not a site's own theme switch, so for a page with one, or a light
+page read on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic` or `dark`. A style is one
+line of the spec: the guide Claude reads is the same single page whichever you use, and it never opens the
+style files.
 
 ### Technology logos, only where they are true
 
@@ -134,28 +134,28 @@ full size; its spec is in [examples/gallery](examples/gallery).
 
 <table>
   <tr>
-    <td width="50%" valign="top"><a href="docs/gallery/microservices.svg"><img src="docs/gallery/microservices.svg" alt="Microservices architecture diagram"></a><br><b>Microservices</b></td>
-    <td width="50%" valign="top"><a href="docs/gallery/event-driven.svg"><img src="docs/gallery/event-driven.svg" alt="Event-driven architecture diagram"></a><br><b>Event-driven</b></td>
+    <td width="50%" valign="top"><b>Microservices</b><br><a href="docs/gallery/microservices.svg"><img src="docs/gallery/microservices.svg" alt="Microservices architecture diagram"></a></td>
+    <td width="50%" valign="top"><b>Event-driven</b><br><a href="docs/gallery/event-driven.svg"><img src="docs/gallery/event-driven.svg" alt="Event-driven architecture diagram"></a></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/gallery/serverless.svg"><img src="docs/gallery/serverless.svg" alt="Serverless architecture diagram"></a><br><b>Serverless</b></td>
-    <td width="50%" valign="top"><a href="docs/gallery/layered.svg"><img src="docs/gallery/layered.svg" alt="Layered (n-tier) architecture diagram"></a><br><b>Layered (n-tier)</b></td>
+    <td width="50%" valign="top"><b>Serverless</b><br><a href="docs/gallery/serverless.svg"><img src="docs/gallery/serverless.svg" alt="Serverless architecture diagram"></a></td>
+    <td width="50%" valign="top"><b>Layered (n-tier)</b><br><a href="docs/gallery/layered.svg"><img src="docs/gallery/layered.svg" alt="Layered (n-tier) architecture diagram"></a></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/gallery/hexagonal.svg"><img src="docs/gallery/hexagonal.svg" alt="Hexagonal (ports and adapters) architecture diagram"></a><br><b>Hexagonal (ports and adapters)</b></td>
-    <td width="50%" valign="top"><a href="docs/gallery/cqrs.svg"><img src="docs/gallery/cqrs.svg" alt="CQRS architecture diagram"></a><br><b>CQRS</b></td>
+    <td width="50%" valign="top"><b>Hexagonal (ports and adapters)</b><br><a href="docs/gallery/hexagonal.svg"><img src="docs/gallery/hexagonal.svg" alt="Hexagonal (ports and adapters) architecture diagram"></a></td>
+    <td width="50%" valign="top"><b>CQRS</b><br><a href="docs/gallery/cqrs.svg"><img src="docs/gallery/cqrs.svg" alt="CQRS architecture diagram"></a></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/gallery/data-pipeline.svg"><img src="docs/gallery/data-pipeline.svg" alt="Data pipeline architecture diagram"></a><br><b>Data pipeline</b></td>
-    <td width="50%" valign="top"><a href="docs/gallery/ml-platform.svg"><img src="docs/gallery/ml-platform.svg" alt="ML platform architecture diagram"></a><br><b>ML platform</b></td>
+    <td width="50%" valign="top"><b>Data pipeline</b><br><a href="docs/gallery/data-pipeline.svg"><img src="docs/gallery/data-pipeline.svg" alt="Data pipeline architecture diagram"></a></td>
+    <td width="50%" valign="top"><b>ML platform</b><br><a href="docs/gallery/ml-platform.svg"><img src="docs/gallery/ml-platform.svg" alt="ML platform architecture diagram"></a></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/gallery/kubernetes.svg"><img src="docs/gallery/kubernetes.svg" alt="Kubernetes architecture diagram"></a><br><b>Kubernetes</b></td>
-    <td width="50%" valign="top"><a href="docs/gallery/cloud-network.svg"><img src="docs/gallery/cloud-network.svg" alt="Cloud network architecture diagram"></a><br><b>Cloud network</b></td>
+    <td width="50%" valign="top"><b>Kubernetes</b><br><a href="docs/gallery/kubernetes.svg"><img src="docs/gallery/kubernetes.svg" alt="Kubernetes architecture diagram"></a></td>
+    <td width="50%" valign="top"><b>Cloud network</b><br><a href="docs/gallery/cloud-network.svg"><img src="docs/gallery/cloud-network.svg" alt="Cloud network architecture diagram"></a></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/gallery/cicd.svg"><img src="docs/gallery/cicd.svg" alt="CI/CD architecture diagram"></a><br><b>CI/CD</b></td>
-    <td width="50%" valign="top"><a href="docs/gallery/rag-llm.svg"><img src="docs/gallery/rag-llm.svg" alt="Retrieval with an LLM architecture diagram"></a><br><b>Retrieval with an LLM</b></td>
+    <td width="50%" valign="top"><b>CI/CD</b><br><a href="docs/gallery/cicd.svg"><img src="docs/gallery/cicd.svg" alt="CI/CD architecture diagram"></a></td>
+    <td width="50%" valign="top"><b>Retrieval with an LLM</b><br><a href="docs/gallery/rag-llm.svg"><img src="docs/gallery/rag-llm.svg" alt="Retrieval with an LLM architecture diagram"></a></td>
   </tr>
 </table>
 

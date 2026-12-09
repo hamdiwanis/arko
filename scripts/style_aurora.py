@@ -20,15 +20,19 @@ NAMES = {"service": "Service", "screen": "Screen / client", "store": "Data store
 
 
 def _glyph(kind, cx, cy, s):
-    u = s / 24; c = "#FFFFFF"
-    if kind in ("store", "held"):
+    u = s / 24; c = "#FFFFFF"; sw = f'fill="none" stroke="{c}" stroke-width="{1.9 * u:.2f}" stroke-linecap="round" stroke-linejoin="round"'
+    if kind == "good": return f'<path d="M{cx - 6 * u:.1f},{cy + 0.5 * u:.1f} l{4 * u:.1f},{4 * u:.1f} l{8 * u:.1f},{-9 * u:.1f}" {sw}/>'       # a state kind on a card:
+    if kind == "bad": return f'<path d="M{cx - 5 * u:.1f},{cy - 5 * u:.1f} l{10 * u:.1f},{10 * u:.1f} m0,{-10 * u:.1f} l{-10 * u:.1f},{10 * u:.1f}" {sw}/>'   # done, failed,
+    if kind == "held": return f'<path d="M{cx - 3 * u:.1f},{cy - 6 * u:.1f} v{12 * u:.1f} M{cx + 3 * u:.1f},{cy - 6 * u:.1f} v{12 * u:.1f}" {sw}/>'           # waiting,
+    if kind == "neutral": return f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{6 * u:.1f}" {sw}/>'                                                              # or just a state
+    if kind == "store":
         return "".join(f'<ellipse cx="{cx:.1f}" cy="{cy + dy * u:.1f}" rx="{7 * u:.1f}" ry="{2.6 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.7 * u:.2f}"/>' for dy in (-5, 0, 5))
     if kind == "screen":
         return (f'<rect x="{cx - 8 * u:.1f}" y="{cy - 6 * u:.1f}" width="{16 * u:.1f}" height="{12 * u:.1f}" rx="{2 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.7 * u:.2f}"/>'
                 f'<line x1="{cx - 8 * u:.1f}" y1="{cy - 2.3 * u:.1f}" x2="{cx + 8 * u:.1f}" y2="{cy - 2.3 * u:.1f}" stroke="{c}" stroke-width="{1.5 * u:.2f}"/>')
-    if kind in ("runtime", "good"):
+    if kind == "runtime":
         return f'<path d="M{cx - 7 * u:.1f},{cy - 5 * u:.1f} l{5 * u:.1f},{5 * u:.1f} l{-5 * u:.1f},{5 * u:.1f} M{cx + 0.5 * u:.1f},{cy + 5 * u:.1f} h{7 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.9 * u:.2f}" stroke-linecap="round" stroke-linejoin="round"/>'
-    if kind in ("external", "bad", "neutral"):
+    if kind == "external":
         return f'<path d="M{cx - 5 * u:.1f},{cy + 5 * u:.1f} L{cx + 5 * u:.1f},{cy - 5 * u:.1f} M{cx - 1.5 * u:.1f},{cy - 5 * u:.1f} h{6.5 * u:.1f} v{6.5 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.9 * u:.2f}" stroke-linecap="round" stroke-linejoin="round"/>'
     pts = " ".join(f"{cx + 7.5 * u * math.cos(math.radians(a)):.1f},{cy + 7.5 * u * math.sin(math.radians(a)):.1f}" for a in range(30, 390, 60))
     return f'<polygon points="{pts}" fill="none" stroke="{c}" stroke-width="{1.7 * u:.2f}" stroke-linejoin="round"/><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{2.3 * u:.1f}" fill="{c}"/>'
@@ -53,14 +57,14 @@ class Style(Diagram):
             out.append(f'<text x="{x:.1f}" y="{y0 + i * lh:.1f}" font-size="{size}" text-anchor="{anchor}" dominant-baseline="middle" fill="{col}"{w}>{html.escape(t)}</text>')
         return "".join(out)
 
-    def size(self, lines, logo=None, pill=False):
+    def size(self, lines, logo=None, pill=False, tall=False):
         if pill: return math.ceil((max(text_width(t, 12, len(lines) > 1 and i == 0) for i, t in enumerate(lines)) + 40) / 10) * 10, 14 * len(lines) + 24
-        h = {1: 36, 2: 56}.get(len(lines), 15 * len(lines) + 26)
-        return math.ceil((max(text_width(t, 12, i == 0) for i, t in enumerate(lines)) + (58 if h >= 52 else 42)) / 2) * 2, h
+        h = {1: 36, 2: 56}.get(len(lines), 15 * len(lines) + 26); big = tall or h >= 52      # a card 52px or taller carries the big icon chip
+        return math.ceil((max(text_width(t, 12, i == 0) for i, t in enumerate(lines)) + (58 if big else 42)) / 2) * 2, h
 
     def _card(self, id, x, y, w, h, lines, kind, logo):
         w, h = self._wh(w, h, lines); cy = y + h / 2; need = max(text_width(t, 12, i == 0) for i, t in enumerate(lines))
-        cs = 30 if h >= 52 and w >= max(130, need + 57) else 20; cx0 = x + (10 if cs == 30 else 7); tx = cx0 + cs + (9 if cs == 30 else 7)   # the big chip only where the text still fits
+        cs = 30 if h >= 52 and w >= need + 57 else 20; cx0 = x + (10 if cs == 30 else 7); tx = cx0 + cs + (9 if cs == 30 else 7)   # the big chip only where the text still fits
         for i, t in enumerate(lines):
             tw = text_width(t, 12, i == 0)
             if t and tw > x + w - tx - 8:
@@ -134,21 +138,20 @@ class Style(Diagram):
         return g
 
     def legend(self, x=None, y=None, kinds=(), lines=()):
-        x, y = self._below(x, y); cx = x; g = []; right = max([x + 420] + [r[0] + r[2] for r in list(self.rect.values()) + list(self.grp.values())])   # wraps at the drawing's right edge
-        for k in kinds:
-            k, custom = (k, None) if isinstance(k, str) else k
-            name = custom or NAMES[k]; a, b, tint = self.pal[k]
-            if cx > x and cx + 24 + text_width(name, 11) > right: cx = x; y += 22
-            if k == "neutral":
+        x, y = self._below(x, y); g = []
+        kinds = [(k, None) if isinstance(k, str) else k for k in kinds]
+        at = iter(self._rows([24 + text_width(c or NAMES[k], 11) for k, c in kinds] + [32 + text_width(l[0], 11) for l in lines], x, y))
+        for k, custom in kinds:
+            name = custom or NAMES[k]; a, b, tint = self.pal[k]; cx, y = next(at)
+            if k == "neutral" and not self._boxed(k):
                 g.append(f'<rect x="{cx + 2}" y="{y - 7}" width="14" height="14" rx="7" fill="{self.card}" stroke="{b}" stroke-width="1.4"/>')
             else:
                 g.append(f'<rect x="{cx + 2}" y="{y - 7}" width="14" height="14" rx="4.5" fill="url(#g-{k})"/>')
-            g.append(self._text(cx + 24, y, [name], size=11, anchor="start", owner="legend")); cx += 24 + text_width(name, 11) + 22
+            g.append(self._text(cx + 24, y, [name], size=11, anchor="start", owner="legend"))
         for name, dashed, thick, color in lines:
-            if cx > x and cx + 32 + text_width(name, 11) > right: cx = x; y += 22
-            d = ' stroke-dasharray="5 4"' if dashed else ""
+            cx, y = next(at); d = ' stroke-dasharray="5 4"' if dashed else ""
             g.append(f'<line x1="{cx}" y1="{y}" x2="{cx + 26}" y2="{y}" stroke="{color or (self.thick_c if thick else self.line)}" stroke-width="{3 if thick else 1.6}"{d}/>')
-            g.append(self._text(cx + 32, y, [name], size=11, anchor="start", owner="legend")); cx += 32 + text_width(name, 11) + 22
+            g.append(self._text(cx + 32, y, [name], size=11, anchor="start", owner="legend"))
         self.extra.append("".join(g))
 
     def _defs(self):
