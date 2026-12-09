@@ -17,6 +17,30 @@ Then ask Claude for a diagram: "draw the architecture of this service as an SVG"
 of the checkout flow", "the order state machine, in the dark style". Python 3 is all it needs. To let Claude
 look at its own drawing it uses `rsvg-convert` or any Chrome on the machine, whichever it finds.
 
+## Update
+
+```bash
+git -C ~/.claude/skills/arko pull
+```
+
+Diagrams you already have keep their look until they are drawn again. Each SVG holds its spec, so one
+command redraws it in place with the new version:
+
+```bash
+python3 ~/.claude/skills/arko/scripts/arko.py diagram.svg
+```
+
+Each SVG records the version of Arko that drew it (`data-arko-version` on its root). To list the diagrams in
+a folder that an older version drew, each with the command that redraws it:
+
+```bash
+python3 ~/.claude/skills/arko/scripts/arko.py --version docs
+```
+
+If the redraw stops at a line of the spec, that line has a mistake an older version let through. The SVG
+is left as it was. Get the spec out with `--spec diagram.svg > diagram.txt`, fix that line, and draw
+`diagram.txt`: it writes `diagram.svg` again.
+
 ## What it does
 
 ### Compact, readable layouts
@@ -84,8 +108,8 @@ The SVG carries its own source. The spec is stored inside the file, so there is 
 give the SVG back and it can be edited and redrawn.
 
 ```bash
-python3 scripts/arko.py --spec diagram.svg > spec.txt   # get the spec out, edit it
-python3 scripts/arko.py spec.txt                        # draw again; the spec goes back into the SVG
+python3 scripts/arko.py --spec diagram.svg > diagram.txt   # get the spec out, edit it
+python3 scripts/arko.py diagram.txt                        # draw diagram.svg again, the spec back inside
 ```
 
 ### Four styles at no extra cost
