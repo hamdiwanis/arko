@@ -1,0 +1,33 @@
+label "Parcel states: created to delivered along the top; holds, failed attempts, returns and cancellation around it"
+out ../docs/states.svg
+
+node start dot
+node end end
+node created pill neutral "created"
+node picked_up pill neutral "picked_up"
+node out_for_delivery pill neutral "out_for_delivery"
+node delivered pill good "delivered"
+node on_hold pill held "on_hold"
+node attempt_failed pill held "attempt_failed"
+node returned pill bad "returned"
+node cancelled pill bad "cancelled"
+
+grid gap_x=30,"collected","loaded on van","handed over",30 gap_y=50
+  -     -         on_hold   -                -         -
+  start created   picked_up out_for_delivery delivered end
+  -     cancelled -         attempt_failed   returned  -
+
+link s  start created
+link e  delivered end
+link a  created picked_up "collected"
+link b  picked_up out_for_delivery "loaded on van"
+link c  out_for_delivery delivered "handed over"
+link h1 picked_up on_hold "hold" shift=-10
+link h2 on_hold picked_up "cleared" shift=10
+link f1 out_for_delivery attempt_failed "nobody home" shift=-10
+link f2 attempt_failed out_for_delivery "retry" shift=10
+link r  attempt_failed returned "3rd failure"
+link x1 created cancelled "cancel"
+link x2 picked_up cancelled "cancel" via=v
+
+legend neutral="in progress" held="waiting" good="delivered" bad="ended without delivery"
