@@ -605,7 +605,7 @@ class Diagram:
         return ''.join(self.draw[i] if k == "n" else self._edge(i) for k, i in self.order) + ''.join(self.extra)
 
     def _open(self, H, extra=""):
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{self.X0} {self.Y0} {self.W} {H}" role="img" aria-label="{html.escape(self.label + extra)}" '
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.W}" height="{H}" viewBox="{self.X0} {self.Y0} {self.W} {H}" role="img" aria-label="{html.escape(self.label + extra)}" '
                 f'font-family="{FONT}" style="max-width:100%;height:auto"><rect x="{self.X0}" y="{self.Y0}" width="{self.W}" height="{H}" fill="{self.bg}"/>' + self._defs())
 
     def _defs(self):
@@ -666,7 +666,7 @@ class Diagram:
         o.append('</svg>')
         write(path, ''.join(o))
         cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = (os.path.join(sheet_dir, os.path.basename(path)[:-4]) if sheet_dir else path[:-4]) + "-frames.svg"
-        cells = ''.join(s.replace("<svg ", f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" width="{self.W}" height="{H}" ', 1) for i, s in enumerate(sheet))
+        cells = ''.join(s.replace('<svg xmlns="http://www.w3.org/2000/svg" ', f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" ', 1) for i, s in enumerate(sheet))
         write(sp, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
         shot = self._png(sp, 1900) if png else None; os.remove(sp) if shot or not png else None
         print(f"{path}: {len(frames)} frames, {T:.0f}s loop" + (f"\n  look at {shot} (all frames)" if shot else ""), file=sys.stderr)
