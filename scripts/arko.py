@@ -5,7 +5,7 @@ renders a preview PNG in the temp folder. A diagram is one file: when the check 
 removed (--keep leaves it), and the SVG itself can be given back to redraw it.
   arko.py --spec diagram.svg     print the spec stored in an SVG
 The format is described in SKILL.md."""
-import difflib, os, re, sys, tempfile
+import os, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from diagram import Diagram, logos, styles
 
@@ -19,10 +19,15 @@ class SpecError(Exception):
         super().__init__(message); self.line = line
 
 
+def closest(word, choices):
+    import difflib                                # only on the way to an error: it costs every clean run 5 ms to load
+    return difflib.get_close_matches(word, choices, 1, 0.6)
+
+
 def unknown(what, word, choices):
     """The error for a word the spec does not know, naming the closest one it does."""
-    near = difflib.get_close_matches(word, choices, 1, 0.6)
-    return SpecError(f"unknown {what} '{word}'" + (f": did you mean {near[0]}?" if near else f"; expected {', '.join(choices)}" if choices else ""))
+    near = closest(word, choices); some = ", ".join(choices[:12]) + (f" and {len(choices) - 12} more" if len(choices) > 12 else "")   # short, whatever the diagram's size
+    return SpecError(f"unknown {what} '{word}'" + (f": did you mean {near[0]}?" if near else f"; expected {some}" if choices else ""))
 
 
 def tokens(line):
@@ -282,7 +287,7 @@ def parse(source):
     if "grid" not in lines_of and "seq" not in lines_of: raise SpecError("nothing to draw: place the nodes in a grid, or write a seq block")
     for row, n in zip(S["rows"], lines_of.get("rows", [])):
         for c in row:
-            if c and c not in nodes: raise SpecError(f"the grid names {c}, which no node line declares" + ("".join(f": did you mean {m}?" for m in difflib.get_close_matches(c, nodes, 1, 0.6))), n)
+            if c and c not in nodes: raise SpecError(f"the grid names {c}, which no node line declares" + ("".join(f": did you mean {m}?" for m in closest(c, list(nodes)))), n)
     cells = {}
     for r, (row, n) in enumerate(zip(S["rows"], lines_of.get("rows", []))):
         for c, i in enumerate(row):
