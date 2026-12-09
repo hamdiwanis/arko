@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render an SVG to a PNG so it can be looked at:  render.py in.svg out.png [width]
 Uses the first of: rsvg-convert, a Chrome or Chromium on this machine (headless), macOS Quick Look."""
-import glob, os, re, shutil, subprocess, sys, tempfile
+import glob, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 def render(src, out, width=1400):
     """Write out (a PNG) from src (an SVG). Returns out, or None when no renderer is installed."""
@@ -17,9 +17,11 @@ def render(src, out, width=1400):
                + [p for p in (shutil.which("google-chrome"), shutil.which("chromium"), shutil.which("chromium-browser")) if p])
     for c in chromes:
         if not os.path.exists(c): continue
-        with tempfile.TemporaryDirectory() as prof:
+        with tempfile.TemporaryDirectory() as prof:            # a page that stretches the picture to the window, whatever size the SVG gives itself
+            page = os.path.join(prof, "page.html")
+            with open(page, "w", encoding="utf-8") as f: f.write(f'<!DOCTYPE html><style>html,body{{margin:0}}img{{display:block;width:100%}}</style><img src="{pathlib.Path(src).as_uri()}">')
             r = subprocess.run([c, "--headless", "--disable-gpu", "--hide-scrollbars", f"--window-size={width},{height}",
-                                f"--user-data-dir={prof}", f"--screenshot={out}", "file://" + src], capture_output=True, timeout=90)
+                                f"--user-data-dir={prof}", f"--screenshot={out}", pathlib.Path(page).as_uri()], capture_output=True, timeout=90)
         if r.returncode == 0 and os.path.exists(out): return out
     if shutil.which("qlmanage"):
         d = os.path.dirname(out)
