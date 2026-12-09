@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Draw a diagram from a spec file:  arko.py [--no-png] [--style NAME] [--out-dir DIR] spec.txt
-Writes the SVG, prints its size and the problems the checker finds, and renders a PNG beside it.
+"""Draw a diagram from a spec:  arko.py [--keep] [--no-png] [--style NAME] [--out-dir DIR] spec.txt | diagram.svg
+Writes the SVG with the spec stored inside it, prints its size and the problems the checker finds, and
+renders a preview PNG in the temp folder. A diagram is one file: when the check is clean the spec file is
+removed (--keep leaves it), and the SVG itself can be given back to redraw it.
+  arko.py --spec diagram.svg     print the spec stored in an SVG
 The format is described in SKILL.md."""
-import os, re, sys
+import os, re, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from diagram import Diagram
 
@@ -70,12 +73,41 @@ def gaps(opts, key):
     return v[0] if len(v) == 1 else v
 
 
-def run(path, style=None, out_dir=None, png=True):
+TAG = ('<metadata id="arko-spec">', "</metadata>")
+
+
+def stored(svg_text):
+    """The spec stored in an SVG written by this script, or None."""
+    a = svg_text.find(TAG[0]); b = svg_text.find(TAG[1], a)
+    if a < 0 or b < 0: return None
+    return svg_text[a + len(TAG[0]):b].strip("\n").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
+def embed(svg_path, spec):
+    s = open(svg_path, encoding="utf-8").read(); i = s.rfind("</svg>")
+    safe = spec.strip("\n").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    open(svg_path, "w", encoding="utf-8").write(f"{s[:i]}\n{TAG[0]}\n{safe}\n{TAG[1]}\n</svg>\n")
+
+
+def preview(svg_path, width):
+    try:
+        from render import render
+        d = os.path.join(tempfile.gettempdir(), "arko"); os.makedirs(d, exist_ok=True)
+        return render(svg_path, os.path.join(d, os.path.basename(svg_path)[:-4] + ".png"), width)
+    except Exception:
+        return None
+
+
+def run(path, style=None, out_dir=None, png=True, keep=False):
     base = out_dir or os.path.dirname(os.path.abspath(path))
+    source = open(path, encoding="utf-8").read(); from_svg = path.lower().endswith(".svg")
+    if from_svg:
+        source = stored(source)
+        if source is None: sys.exit(f"arko: {path} holds no spec (it was not written by arko, or the spec was removed)")
     S = dict(label="", style="aurora", out=os.path.splitext(os.path.basename(path))[0] + ".svg", nodes=[], rows=[], grid={},
              groups=[], links=[], actors=[], steps=None, legend=None, anim=None)
     block, stack = None, []
-    for n, raw in enumerate(open(path, encoding="utf-8").read().splitlines(), 1):
+    for n, raw in enumerate(source.splitlines(), 1):
         try:
             toks = tokens(raw)
             if not toks: continue
@@ -142,17 +174,27 @@ def run(path, style=None, out_dir=None, png=True):
         if S["steps"] is not None: d.sequence(S["actors"], S["steps"])
         for id, a, b, label, o in S["links"]: d.link(id, a, b, label, **o)
         if S["legend"]: d.legend(kinds=S["legend"][0], lines=S["legend"][1])
-        d.fit(); d.save(os.path.join(base, S["out"]), png=png)
+        out = os.path.abspath(path) if from_svg and not out_dir else os.path.join(base, S["out"])
+        d.fit(); d.save(out, png=False); embed(out, source)
+        shot = preview(out, min(1600, int(d.W * 1.6))) if png else None
+        if shot: print(f"  look at {shot}", file=sys.stderr)
         if S["anim"]:
-            name, title, seconds, frames = S["anim"]
-            d.save_animated(os.path.join(base, name), title, frames, seconds=seconds, png=png)
+            name, title, seconds, frames = S["anim"]; anim = os.path.join(os.path.dirname(out) if from_svg else base, name)
+            tmp = os.path.join(tempfile.gettempdir(), "arko"); os.makedirs(tmp, exist_ok=True)
+            d.save_animated(anim, title, frames, seconds=seconds, png=png, sheet_dir=tmp)
+        if not from_svg and not keep and not d.check():
+            os.remove(path); print(f"  the spec is stored in {os.path.basename(out)}; {os.path.basename(path)} removed", file=sys.stderr)
     except (SpecError, KeyError, ValueError) as e:
         sys.exit(f"arko: {path}: {e if isinstance(e, (SpecError, ValueError)) else f'{e} is not a node, group or kind in this spec'}")
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]; kw = {}
+    if "--spec" in args:
+        args.remove("--spec"); s = stored(open(args[0], encoding="utf-8").read()) if len(args) == 1 else None
+        sys.exit(f"arko: no spec found" if s is None else print(s))
     if "--no-png" in args: args.remove("--no-png"); kw["png"] = False
+    if "--keep" in args: args.remove("--keep"); kw["keep"] = True
     for flag, key in (("--style", "style"), ("--out-dir", "out_dir")):
         if flag in args: i = args.index(flag); kw[key] = args[i + 1]; del args[i:i + 2]
     if len(args) != 1: sys.exit(__doc__)

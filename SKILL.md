@@ -17,10 +17,14 @@ skill, and do not write SVG or work out pixel positions by hand.
    side, the busiest node in the middle, stores and outside systems next to the one thing that uses them.
    Two sources that share two targets cross unless a target sits between them.
 3. **Write one spec file, run it once**: `python3 <this skill>/scripts/arko.py spec.txt`. It prints the
-   size, the problems found, and the path of a PNG. Fix what it prints by moving a node to another cell
-   or shortening a label, never by bending an arrow. Read the PNG; if it is clean and you would publish
-   it, stop: do not run again.
-4. **Answer** with the file paths and a one or two sentence caption for the figure.
+   size, the problems found, and the path of a preview PNG. Fix what it prints by moving a node to
+   another cell or shortening a label, never by bending an arrow. Read the PNG; if it is clean and you
+   would publish it, stop: do not run again.
+4. **Answer** with the SVG's path and a one or two sentence caption for the figure. The SVG is the whole
+   diagram: it carries its spec, and a clean run removes the spec file.
+
+**Changing a diagram later**: `arko.py --spec diagram.svg > spec.txt`, edit, run the spec again. To
+redraw one unchanged (for instance after an update of the skill): `arko.py diagram.svg`.
 
 ## The spec
 
