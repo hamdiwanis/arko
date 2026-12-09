@@ -17,7 +17,18 @@ git clone https://github.com/hamdiwanis/arko ~/.claude/skills/arko
 
 Then ask Claude for a diagram: "draw the architecture of this service as an SVG", "an animated walkthrough
 of the checkout flow", "the order state machine, in the dark style". Python 3 is all it needs. To let Claude
-look at its own drawing it uses `rsvg-convert` or any Chrome on the machine, whichever it finds.
+look at its own drawing it uses `rsvg-convert`, or else any Chrome, Chromium or Edge on the machine.
+
+**Faster previews**: install `rsvg-convert`, part of librsvg. It makes the preview without starting Chrome, so
+a drawing takes about a third of the time (565 ms down to 200 ms on a Mac).
+
+| System | Command |
+|---|---|
+| macOS | `brew install librsvg` |
+| Debian, Ubuntu | `sudo apt install librsvg2-bin` |
+| Fedora | `sudo dnf install librsvg2-tools` |
+| Arch | `sudo pacman -S librsvg` |
+| Windows | in [MSYS2](https://www.msys2.org): `pacman -S mingw-w64-ucrt-x86_64-librsvg`, then add `C:\msys64\ucrt64\bin` to `PATH` |
 
 ## Update
 

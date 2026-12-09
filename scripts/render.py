@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Render an SVG to a PNG so it can be looked at:  render.py in.svg out.png [width]
-Uses the first of: rsvg-convert, a Chrome or Chromium on this machine (headless), macOS Quick Look."""
+Uses the first of: rsvg-convert, a Chrome, Chromium or Edge on this machine (headless), macOS Quick Look."""
 import glob, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 def render(src, out, width=1400):
@@ -12,6 +12,8 @@ def render(src, out, width=1400):
         if subprocess.run(["rsvg-convert", "-w", str(width), "-o", out, src]).returncode == 0: return out
     home = os.path.expanduser("~")
     chromes = (["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"]
+               + [os.path.join(os.environ[v], *p) for p in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe"))
+                  for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if v in os.environ]     # Windows: Chrome, then Edge, which every Windows has
                + sorted(glob.glob(home + "/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"), reverse=True)
                + sorted(glob.glob(home + "/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"), reverse=True)
                + [p for p in (shutil.which("google-chrome"), shutil.which("chromium"), shutil.which("chromium-browser")) if p])
