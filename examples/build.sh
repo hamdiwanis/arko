@@ -12,7 +12,7 @@ python3 - <<'EOF'
 import base64, re, sys
 sys.path.insert(0, "../scripts"); from render import render
 from diagram import FONT
-styles = [("aurora", "aurora (default)"), ("aurora-dark", "aurora-dark"), ("classic", "classic"), ("dark", "dark")]
+styles = [("aurora", "aurora (default, light)"), ("aurora-dark", "aurora-dark (default, dark)"), ("classic", "classic"), ("dark", "dark")]
 svgs = [open(f"../docs/architecture-{s}.svg", encoding="utf-8").read() for s, _ in styles]
 size = [tuple(float(v) for v in re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', s).groups()) for s in svgs]
 col, gap, top = max(w for w, _ in size), 40, 52

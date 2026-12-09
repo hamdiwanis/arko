@@ -13,7 +13,7 @@ node ordersdb store logo=postgresql "PostgreSQL" "orders"
 node broker runtime "Message broker" "topics"
 node pay service "Payment service"
 node paydb store logo=postgresql "PostgreSQL" "payments"
-node notify service "Notification service" "email · push"
+node notify service "Notifications" "email · push"
 
 grid gap_x=-,"verify token","sessions"
   web      mobile    -        -

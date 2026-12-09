@@ -330,15 +330,20 @@ def run(path, style=None, out_dir=None, png=True, keep=False):
     except SpecError as e: sys.exit(f"arko: {path}" + (f", line {e.line}" if e.line else "") + f": {e}")
 
     try:
-        d = Diagram(label=S["label"], style=S["style"] or "aurora")
-        for id, lines, kind, shape, logo in S["nodes"]: d.node(id, lines, kind, shape, logo)
-        if S["rows"]: d.grid(S["rows"], groups=S["groups"], **S["grid"])
-        if S["steps"] is not None: d.sequence(S["actors"], S["steps"])
-        for id, a, b, label, o in S["links"]: d.link(id, a, b, label, **o)
-        if S["legend"]: d.legend(kinds=S["legend"][0], lines=S["legend"][1])
+        def draw(style):
+            d = Diagram(label=S["label"], style=style)
+            for id, lines, kind, shape, logo in S["nodes"]: d.node(id, lines, kind, shape, logo)
+            if S["rows"]: d.grid(S["rows"], groups=S["groups"], **S["grid"])
+            if S["steps"] is not None: d.sequence(S["actors"], S["steps"])
+            for id, a, b, label, o in S["links"]: d.link(id, a, b, label, **o)
+            if S["legend"]: d.legend(kinds=S["legend"][0], lines=S["legend"][1])
+            return d
+        auto = S["style"] in (None, "auto"); d = draw("aurora" if auto else S["style"])      # auto, the default: aurora, dark where the reader's system is
         out = os.path.abspath(path) if from_svg and not out_dir else os.path.join(base, S["out"] or os.path.splitext(os.path.basename(path))[0] + ".svg")
         d.metadata = metadata(source)                  # written with the drawing in one step: a failed redraw leaves the old file whole
-        d.fit(); P = d.save(out, png=False)
+        d.fit()
+        if auto: d.twin = draw("aurora-dark"); d.twin.metadata = d.metadata; d.twin.fit()     # one file, light or dark as the reader's system asks
+        P = d.save(out, png=False)
         shot = preview(out, min(1600, int(d.W * 1.6))) if png else None
         if shot: print(f"  look at {shot}", file=sys.stderr)
         if S["anim"]:
