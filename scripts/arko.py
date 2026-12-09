@@ -237,7 +237,7 @@ def parse(source):
                 allow(opts, "shift", "via", "side", "at", "anchor", "color")
                 if len(words) < 3: raise SpecError('link needs ID FROM TO ["label"]')
                 for w in words[3:]:
-                    if w not in ("dashed", "thick"): raise unknown("word in a link line", w, ("dashed", "thick"))
+                    if w not in ("dashed", "thick", "line"): raise unknown("word in a link line", w, ("dashed", "thick", "line"))
                 if len(texts) > 1: raise SpecError("a link has one label: write \\n inside it for a second line")
                 at = one(opts, "at"); shift = one(opts, "shift")
                 if at is not None and not re.fullmatch(r"-?[\d.]+,-?[\d.]+", at): raise SpecError(f"at= takes X,Y in pixels, not '{at}'")
@@ -246,7 +246,7 @@ def parse(source):
                 S["links"].append((words[0], words[1], words[2], (texts[0].split("\n") if "\n" in texts[0] else texts[0]) if texts and texts[0] else None,
                                    dict(shift=number(shift, "shift") if shift else 0, via=choice(opts, "via", ("h", "v")), side=choice(opts, "side", ("t", "b", "l", "r")),
                                         anchor=choice(opts, "anchor", ("start", "middle", "end")), color=one(opts, "color"),
-                                        at=tuple(float(v) for v in at.split(",")) if at else None, dashed="dashed" in words[3:], thick="thick" in words[3:])))
+                                        at=tuple(float(v) for v in at.split(",")) if at else None, dashed="dashed" in words[3:], thick="thick" in words[3:], line="line" in words[3:])))
             elif key == "seq":
                 if words or texts or opts: raise SpecError("seq stands alone; its actors and messages go on the indented lines under it")
                 if "seq" in lines_of: raise SpecError(f"a spec has one seq block, and there is one on line {lines_of['seq']}")
