@@ -42,7 +42,7 @@ def logo_svg(name, x, y, size, color=None):
     """The logo drawn at (x, y), size px square, in its brand colour unless color is given."""
     p = os.path.join(LOGO_DIR, name + ".svg")
     if not os.path.exists(p): raise ValueError(f"no logo named {name}; available: {', '.join(logos())}")
-    s = open(p).read(); path = re.search(r'<path d="([^"]+)"', s).group(1); brand = re.search(r'fill="(#[0-9A-Fa-f]+)"', s)
+    s = open(p, encoding="utf-8").read(); path = re.search(r'<path d="([^"]+)"', s).group(1); brand = re.search(r'fill="(#[0-9A-Fa-f]+)"', s)
     return f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 24:.3f})"><path d="{path}" fill="{color or (brand.group(1) if brand else INK)}"/></g>'
 
 
@@ -61,6 +61,22 @@ def text_width(t, size=12, bold=False, italic=False):
     return sum(_WIDTH[c][k] if c in _WIDTH else (100 if ord(c) > 0x2E7F else 62) for c in t) * size / 100 * 1.03
 
 
+def styles():
+    """Names of the styles: classic is in this file, every other one is scripts/style_<name>.py."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return sorted(["classic"] + [f[6:-3].replace("_", "-") for f in os.listdir(here) if f.startswith("style_") and f.endswith(".py")])
+
+
+def write(path, text):
+    """Write a UTF-8 file in one step: if anything fails, the old file is left as it was, never half of a new one."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f: f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
+
+
 class Diagram:
     ink, line, accent, bg = INK, LINE, ACCENT, "#FFFFFF"
     palette, group_fill, group_stroke, logo_color = KINDS, GROUP_FILL, GROUP_STROKE, None
@@ -69,6 +85,7 @@ class Diagram:
 
     def __new__(cls, width=0, height=0, label="", style="aurora"):
         if cls is Diagram and style != "classic":      # another style lives in scripts/style_<name>.py, loaded only when asked for
+            if style not in styles(): raise ValueError(f"no style named {style}; the styles are {', '.join(styles())}")
             cls = importlib.import_module("style_" + style.replace("-", "_")).Style
         return object.__new__(cls)
 
@@ -86,6 +103,8 @@ class Diagram:
         self.extra = []     # legend, free text
         self.problems = []
         self.labels = []    # (owner, x0, y0, x1, y1)
+        self.members = {}   # group id -> its node ids, for groups placed by grid()
+        self.metadata = ""  # written just before </svg>, e.g. the spec the diagram was drawn from
 
     # ---------- text ----------
     def _text(self, x, y, lines, size=12, anchor="middle", bold_first=False, muted=False, lh=None, fill=None, owner=None):
@@ -206,6 +225,14 @@ class Diagram:
         for r, row in enumerate(rows):
             for c, i in enumerate(row):
                 if i is not None: cell.setdefault(i, []).append((r, c))
+        for i, ps in cell.items():                           # a span covers a whole rectangle of cells, or boxes would overlap
+            rs, cs = {p[0] for p in ps}, {p[1] for p in ps}
+            if len(ps) != (max(rs) - min(rs) + 1) * (max(cs) - min(cs) + 1):
+                raise ValueError(f"{i} is in cells that are not one rectangle ({', '.join(f'row {r + 1} column {c + 1}' for r, c in ps)}): "
+                                 "an id repeated in the grid must fill neighbouring cells, across or down")
+        for name, g, n, between in (("gap_x", gap_x, nc - 1, "columns"), ("gap_y", gap_y, nr - 1, "rows")):
+            if isinstance(g, (list, tuple)) and len(g) != n:
+                raise ValueError(f"{name} has {len(g)} values but the grid has {n} gap{'' if n == 1 else 's'} between {between}: give one value per gap, or a single value for all")
         own = {}
         for i, (lines, kind, shape, logo) in self.specs.items():
             if i not in cell: continue
@@ -219,7 +246,7 @@ class Diagram:
             cs = sorted({p[1] for p in cell[i]})
             if len(cs) > 1: cw[cs[-1]] += max(0, own[i][0] - sum(cw[c] for c in cs) - sum(gx[c] for c in cs[:-1]))
         px = [0.0] * (nc + 1); py = [0.0] * (nr + 1)        # extra room before each column / row, for group borders
-        box = {}; mem = {g[0]: set(g[2]) for g in groups}; level = {}
+        box = {}; mem = {g[0]: set(g[2]) for g in groups}; level = {}; self.members.update(mem)
         def lvl(g):                                         # how many groups are nested inside g, one in another
             if g not in level: level[g] = max([lvl(h) + 1 for h in mem if h != g and mem[h] < mem[g]] or [0])
             return level[g]
@@ -398,6 +425,10 @@ class Diagram:
         for i, (e1, a, b) in enumerate(segs):
             for e2, c, d in segs[i + 1:]:
                 if e1 == e2: continue
+                for k in (0, 1):                             # both vertical (k=0) or both horizontal (k=1), on one line
+                    if abs(a[k] - b[k]) < 0.5 and abs(c[k] - d[k]) < 0.5 and abs(a[k] - c[k]) < 4:
+                        lo = max(min(a[1 - k], b[1 - k]), min(c[1 - k], d[1 - k])); hi = min(max(a[1 - k], b[1 - k]), max(c[1 - k], d[1 - k]))
+                        if hi - lo > 4: P.append(f"edges {e1} and {e2} are drawn on top of each other: give two arrows between the same boxes shift=-10 and shift=10, or move a box")
                 h, v = ((a, b), (c, d)) if abs(a[1] - b[1]) < 0.5 else ((c, d), (a, b))
                 if abs(h[0][1] - h[1][1]) < 0.5 and abs(v[0][0] - v[1][0]) < 0.5:
                     hx0, hx1 = sorted((h[0][0], h[1][0])); vy0, vy1 = sorted((v[0][1], v[1][1]))
@@ -415,6 +446,19 @@ class Diagram:
                     if o2 != owner and x0 < a1 and x1 > a0 and y0 < b1 and y1 > b0: P.append(f"labels of {owner} and {o2} overlap")
         for n, r in self.rect.items():
             if r[0] < self.X0 or r[1] < self.Y0 or r[0] + r[2] > self.X0 + self.W or r[1] + r[3] > self.Y0 + self.H: P.append(f"{n} leaves the canvas")
+        meet = lambda r, s: r[0] < s[0] + s[2] - 1 and s[0] < r[0] + r[2] - 1 and r[1] < s[1] + s[3] - 1 and s[1] < r[1] + r[3] - 1
+        holds = lambda r, s: r[0] <= s[0] + 0.5 and r[1] <= s[1] + 0.5 and s[0] + s[2] <= r[0] + r[2] + 0.5 and s[1] + s[3] <= r[1] + r[3] + 0.5
+        R = list(self.rect.items())
+        for i, (n1, r) in enumerate(R):
+            for n2, s in R[i + 1:]:
+                if meet(r, s): P.append(f"{n1} and {n2} overlap")
+        G = [(g, self.grp[g]) for g in self.members if g in self.grp]
+        for i, (g, r) in enumerate(G):                       # a group's panel says what belongs together: it must not take in others
+            for n, s in R:
+                if n not in self.members[g] and meet(r, s): P.append(f"{n} is drawn inside group {g} but is not one of its members: add it to the group, or move it out of the group's rows and columns")
+            for g2, s in G[i + 1:]:
+                if all(abs(u - v) < 0.5 for u, v in zip(r, s)): P.append(f"groups {g} and {g2} are drawn in the same place: they have the same members")
+                elif meet(r, s) and not holds(r, s) and not holds(s, r): P.append(f"groups {g} and {g2} overlap: make one group's members part of the other, or move them apart")
         # compactness and simplicity
         n_e = len(self.edges)
         if n_e:
@@ -516,7 +560,7 @@ class Diagram:
         return ""
 
     def svg(self):
-        return self._open(self.H) + self._body() + '</svg>'
+        return self._open(self.H) + self._body() + self.metadata + '</svg>'
 
     def _png(self, svg_path, width=None):
         try:
@@ -527,7 +571,7 @@ class Diagram:
 
     def save(self, path, quiet=False, png=True):
         """Write the SVG, print what check() finds, and render path-with-.png beside it to look at."""
-        open(path, "w").write(self.svg())
+        write(path, self.svg() + "\n")
         P = self.check()
         if not quiet:
             shot = self._png(path) if png else None
@@ -564,13 +608,13 @@ class Diagram:
             o.append(f'<g opacity="0">{g}{anim(i)}</g>')
             still = self._open(H) + f'<g opacity="0.16">{self._body()}</g>' + g.replace("<animate", "<!-- ").replace('repeatCount="indefinite"/>', "-->") + '</svg>'
             sheet.append(still)
-            if stills: open(f"{stills}-{i}.svg", "w").write(still)
+            if stills: write(f"{stills}-{i}.svg", still)
             if text_width(cap, 16, True) > self.W - 20:
                 print(f"  - caption of frame {i} is wider than the canvas: shorten it", file=sys.stderr)
         o.append('</svg>')
-        open(path, "w").write(''.join(o))
+        write(path, ''.join(o))
         cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = (os.path.join(sheet_dir, os.path.basename(path)[:-4]) if sheet_dir else path[:-4]) + "-frames.svg"
         cells = ''.join(s.replace("<svg ", f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" width="{self.W}" height="{H}" ', 1) for i, s in enumerate(sheet))
-        open(sp, "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
+        write(sp, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
         shot = self._png(sp, 1900) if png else None; os.remove(sp) if shot or not png else None
         print(f"{path}: {len(frames)} frames, {T:.0f}s loop" + (f"\n  look at {shot} (all frames)" if shot else ""), file=sys.stderr)

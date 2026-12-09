@@ -57,8 +57,11 @@ out.svg: 1072x310px, 12 nodes, 14 arrows (13 straight, 1 bends in all), boxes co
   - canvas is 1072px wide: in an 800px column the 12px text shows at 9.0px. Aim for 900 or less, or split the diagram
 ```
 
-It reports text that overflows its box, arrows that cross or pass through a box, arrow ends that touch
-nothing, overlapping labels, needless bends and detours, and a canvas that is too wide or mostly empty.
+It reports text that overflows its box, arrows that cross or pass through a box, two arrows drawn on one
+line, arrow ends that touch nothing, overlapping boxes and labels, a node inside a group it is not part of,
+needless bends and detours, and a canvas that is too wide or mostly empty. A mistake in the spec itself (a
+misspelt kind or option, an id declared twice or never declared) stops the run with its line number and the
+closest word it knows.
 
 ### State machines and sequence diagrams
 
