@@ -3,6 +3,8 @@
 A Claude skill that draws diagrams as hand-laid SVG: every box and arrow is placed on purpose, a checker
 catches crossings and overflow before you see them, and the result fits a document without scrolling.
 
+<img src="docs/assistant.svg" width="100%" alt="Architecture of a support assistant: clients, an API gateway, a conversation service that calls Claude, a tool runner, Redis, PostgreSQL, a worker and an email provider">
+
 ![The same diagram in four styles](docs/styles.png)
 
 No layout engine and no dependencies: Claude writes a short spec, one Python script draws it.
