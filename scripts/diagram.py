@@ -281,35 +281,38 @@ class Diagram:
     def sequence(self, actors, steps, x=20, y=20):
         """A whole sequence diagram. actors: (id, lines, kind[, logo]). steps: (from, to, "label") for a request,
         (from, to, "label", True) for a dashed answer, or ("frame title", [steps]) for a boxed part.
-        A label wraps onto two lines when it widens a gap of a picture wider than about 900px, or when it would
-        cover a lifeline it passes over on one line but fits in one gap on two."""
+        Every label sits over one gap between lifelines, so none covers a lifeline: a message that skips lanes takes
+        the widest gap it passes. A label wraps onto two lines when that saves widening a gap of a picture wider
+        than about 900px, or of the gap a lane-skipping message takes."""
         flat = lambda ss: [s for st in ss for s in (flat(st[1]) if isinstance(st[1], list) else [st])]
         ids = [a[0] for a in actors]; pos = {i: n for n, i in enumerate(ids)}; logo = lambda a: a[3] if len(a) > 3 else None
         sizes = [self.size(a[1], logo(a)) for a in actors]; ws = [max(s[0], 96) for s in sizes]; ah = max(s[1] for s in sizes)
         LOOP, pad, lp, one = 26, 40 + 2 * self.label_pad, 2 * self.label_pad, len(ids) == 1
         msgs = flat(steps); base = [(ws[n] + ws[n + 1]) / 2 + 24 for n in range(len(ids) - 1)]
         tw = lambda ls: max(text_width(t, 11, italic=True) for t in ls)
-        def span(s, ls):                                       # (first gap, last gap + 1, px it needs), or None
-            a, b = pos[s[0]], pos[s[1]]; w = tw(ls) if s[2] else 0
-            if a != b: return min(a, b), max(a, b), w + pad
-            if a < len(ids) - 1: return a, a + 1, LOOP + 8 + w + lp + 24     # a loop's label sits right of the loop,
-            if a > 0: return a - 1, a, w + 8 + lp + 24                       # or left of the last actor's lifeline
-        def layout(lines):                                     # widen only the gaps a label crosses
-            gaps = list(base)
-            for lo, hi, need in sorted(filter(None, map(span, msgs, lines)), key=lambda s: s[1] - s[0]):
-                short = need - sum(gaps[lo:hi])
-                if short > 0:
-                    for g in range(lo, hi): gaps[g] += short / (hi - lo)
-            return gaps
+        def geo(s):                                            # (first gap, last gap + 1, px its label needs besides the text), or None
+            a, b = pos[s[0]], pos[s[1]]
+            if a != b: return min(a, b), max(a, b), pad
+            if a < len(ids) - 1: return a, a + 1, LOOP + 8 + lp + 24     # a loop's label sits right of the loop,
+            if a > 0: return a - 1, a, 8 + lp + 24                       # or left of the last actor's lifeline
         def wrap(t):                                           # two lines, broken at the space nearest the middle
             i = min((i for i, c in enumerate(t) if c == " "), key=lambda i: abs(i - len(t) / 2)); return [t[:i], t[i + 1:]]
-        lines = [[s[2]] for s in msgs]; gaps = layout(lines); wide = sum(gaps) + (ws[0] + ws[-1]) / 2 > 860
-        for k, s in enumerate(msgs):                           # wrap what widens a gap of a wide picture, and what would cover a lifeline on one line but not on two
-            sp = span(s, lines[k])
-            if not sp or " " not in s[2]: continue
-            lo, hi, need = sp; two = wrap(s[2])
-            if (wide and need > sum(base[lo:hi])) or (hi - lo > 1 and max(gaps[lo:hi]) < tw(lines[k]) + pad and max(base[lo:hi]) >= tw(two) + pad): lines[k] = two
-        if any(len(l) > 1 for l in lines): gaps = layout(lines)
+        G = [geo(s) for s in msgs]; order = sorted((k for k in range(len(msgs)) if G[k]), key=lambda k: G[k][1] - G[k][0])
+        lines = [[s[2]] for s in msgs]; W = [tw(l) if s[2] else 0 for s, l in zip(msgs, lines)]
+        def layout(skip=None):                                 # widen only the gap each label sits over
+            gaps = list(base)
+            for k in order:
+                if k == skip: continue
+                lo, hi, extra = G[k]; g = max(range(lo, hi), key=lambda g: (gaps[g], -abs(g - (lo + hi - 1) / 2)))   # the widest it passes, the middle one on a tie
+                gaps[g] = max(gaps[g], W[k] + extra)
+            return gaps
+        gaps = layout(); wide = sum(gaps) + (ws[0] + ws[-1]) / 2 > 860
+        for k in order:                                        # wrap what widens a gap of a wide picture, and what two lines keep in the room others made
+            lo, hi, extra = G[k]
+            if " " not in msgs[k][2] or W[k] + extra <= max(base[lo:hi]): continue
+            two = wrap(msgs[k][2]); w2 = tw(two)
+            if wide or (hi - lo > 1 and W[k] + extra > max(layout(k)[lo:hi]) >= w2 + extra): lines[k], W[k] = two, w2
+        if any(len(l) > 1 for l in lines): gaps = layout()
         cx = {ids[0]: x + ws[0] / 2}
         for n in range(1, len(ids)): cx[ids[n]] = cx[ids[n - 1]] + gaps[n - 1]
         step = 32 + self.label_pad; plan = []; frames = []; nl = iter(len(l) for l in lines)
