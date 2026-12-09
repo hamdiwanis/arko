@@ -6,7 +6,7 @@ import glob, os, re, shutil, subprocess, sys, tempfile
 def render(src, out, width=1400):
     """Write out (a PNG) from src (an SVG). Returns out, or None when no renderer is installed."""
     src, out = os.path.abspath(src), os.path.abspath(out)
-    m = re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', open(src).read()); w, h = (float(m.group(1)), float(m.group(2))) if m else (1400, 900)
+    m = re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', open(src, encoding="utf-8").read()); w, h = (float(m.group(1)), float(m.group(2))) if m else (1400, 900)
     height = int(width * h / w) + 1
     if shutil.which("rsvg-convert"):
         if subprocess.run(["rsvg-convert", "-w", str(width), "-o", out, src]).returncode == 0: return out
