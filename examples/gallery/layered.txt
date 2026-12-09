@@ -1,0 +1,38 @@
+label "A three-tier web shop: storefront and admin UIs call a REST API in the business layer, whose catalog, order and payment modules use a Redis cache and a PostgreSQL primary with a read replica, and an external payment provider"
+out ../../docs/gallery/layered.svg
+
+node web screen "Storefront" "web UI"
+node admin screen "Admin portal" "back office"
+node api service "REST API" "controllers"
+node catalog service "Catalog" "products · prices"
+node orders service "Orders" "cart · checkout"
+node payments service "Payments" "provider adapter"
+node cache store logo=redis "Redis" "catalog cache"
+node db store logo=postgresql "PostgreSQL" "primary"
+node replica store logo=postgresql "PostgreSQL" "read replica"
+node psp external "Payment provider" "cards"
+
+grid gap_x=-,-,"charge"
+  web      web      admin     admin
+  api      api      api       api
+  catalog  catalog  orders    payments
+  cache    db       db        psp
+  -        replica  replica   -
+
+group pres screen "Presentation" web admin
+group biz service "Business" api catalog orders payments
+group data store "Data" cache db replica
+
+link n1 web api "HTTPS"
+link n2 admin api "HTTPS"
+link n3 api catalog "browse"
+link n4 api orders "place order"
+link n5 orders payments "charge"
+link n6 payments psp "authorize" shift=-10
+link n7 psp payments "webhook" dashed shift=10
+link n8 catalog cache "get / set"
+link n9 catalog db "on miss"
+link n10 orders db "SQL"
+link n11 db replica "replicate" dashed
+
+legend screen="UI" service="business logic" store="data" external="external" line="call" line="async",dashed

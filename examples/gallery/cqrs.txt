@@ -1,0 +1,33 @@
+label "CQRS order system: commands go through a command handler that appends events to an event store; projectors turn the published events into read models that a separate query API serves"
+out ../../docs/gallery/cqrs.svg
+node client screen "Web app"
+node cmdapi service "Command API" "POST /orders"
+node handler service "Command handler" "validates + decides"
+node es store "Event store" "append-only log"
+node bus runtime "Event bus" "Kafka topics"
+node projsum service "Summary projector"
+node projdash service "Dashboard projector"
+node rmsum store logo=postgresql "PostgreSQL" "order summaries"
+node rmdash store logo=redis "Redis" "live counters"
+node qapi service "Query API" "GET /orders"
+grid
+  client   client    client
+  cmdapi   qapi      qapi
+  handler  rmsum     rmdash
+  es       projsum   projdash
+  -        bus       bus
+group write service "Write side" cmdapi handler es
+group read service "Read side" qapi rmsum rmdash projsum projdash
+link c1 client cmdapi "commands"
+link c2 client qapi "queries"
+link c3 cmdapi handler "dispatch"
+link c4 handler es "append" thick shift=-10
+link c5 es handler "replay" dashed shift=10
+link c6 es bus "publish" via=v
+link c7 bus projsum "events"
+link c8 bus projdash "events"
+link c9 projsum rmsum "upsert"
+link c10 projdash rmdash "increment"
+link c11 qapi rmsum "reads"
+link c12 qapi rmdash "reads"
+legend screen="client" service="our code" store="data store" runtime="messaging" line="creates",thick line="replay",dashed

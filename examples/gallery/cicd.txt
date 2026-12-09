@@ -1,0 +1,37 @@
+label "A CI/CD pipeline: a push triggers build, tests and a security scan, the image goes to a registry, deploys to staging, waits for manual approval, then deploys to production with notifications and rollback"
+out ../../docs/gallery/cicd.svg
+
+node dev screen "Developer"
+node repo store "Git repository" "main branch"
+node build service "Build & test" "CI runner"
+node scan service "Security scan" "image CVEs"
+node registry store "Image registry" "tagged images"
+node staging runtime "Staging" "auto deploy"
+node approval screen "Manual approval" "release manager"
+node prod runtime "Production" "deploy"
+node rollback service "Rollback" "previous image"
+node notify external "Notifications" "Slack · email"
+
+grid gap_x="git push","webhook" gap_y="image","tests pass","redeploy"
+  dev       repo      build
+  staging   registry  scan
+  approval  prod      notify
+  -         rollback  -
+
+group ci service "CI" build scan
+group production runtime "Release" prod rollback
+
+link l1 dev repo "git push"
+link l2 repo build "webhook"
+link l3 build scan "image"
+link l4 scan registry "push" thick
+link l5 registry staging "deploy"
+link l6 staging approval "tests pass"
+link l7 approval prod "approved"
+link l8 registry prod "image"
+link l9 prod rollback "fails" shift=-10
+link l10 rollback prod "redeploy" shift=10 dashed
+link l11 scan notify "findings"
+link l12 prod notify "status"
+
+legend screen="person" service="pipeline step" runtime="environment" store="storage" external="outside service" line="rollback",dashed line="publishes",thick

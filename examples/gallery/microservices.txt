@@ -1,0 +1,41 @@
+label "Web and mobile clients call an API gateway that checks tokens with an auth service and routes to user and order services; orders publish events through a broker to payment and notification services, each service owning its database"
+out ../../docs/gallery/microservices.svg
+
+node web screen "Web app" "React"
+node mobile screen "Mobile app" "iOS · Android"
+node gw service "API gateway"
+node auth service "Auth service" "OAuth 2 · JWT"
+node authdb store logo=redis "Redis" "sessions"
+node users service "User service"
+node usersdb store logo=postgresql "PostgreSQL" "users"
+node orders service "Order service"
+node ordersdb store logo=postgresql "PostgreSQL" "orders"
+node broker runtime "Message broker" "topics"
+node pay service "Payment service"
+node paydb store logo=postgresql "PostgreSQL" "payments"
+node notify service "Notification service" "email · push"
+
+grid gap_x=-,"verify token","sessions"
+  web      mobile    -        -
+  gw       gw        auth     authdb
+  users    orders    broker   broker
+  usersdb  ordersdb  pay      notify
+  -        -         paydb    -
+
+group clients screen "Clients" web mobile
+group backend service "Backend" gw auth authdb users usersdb orders ordersdb broker pay paydb notify
+
+link l1 web gw "HTTPS"
+link l2 mobile gw "HTTPS"
+link l3 gw auth "verify token"
+link l4 auth authdb "sessions"
+link l5 gw users "REST"
+link l6 gw orders "REST"
+link l7 users usersdb "SQL"
+link l8 orders ordersdb "SQL"
+link l9 orders broker "OrderPlaced" dashed
+link l10 broker pay "OrderPlaced" dashed
+link l11 broker notify "events" dashed
+link l12 pay paydb "SQL"
+
+legend screen="client" service="service" runtime="broker" store="database" line="request" line="async event",dashed

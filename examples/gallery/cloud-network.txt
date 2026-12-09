@@ -1,0 +1,45 @@
+label "A VPC across two availability zones: users reach a load balancer through a CDN and the internet gateway, app servers sit in private subnets with a primary and a replica database, and outbound traffic leaves through a NAT gateway"
+out ../../docs/gallery/cloud-network.svg
+
+node internet external "Internet"
+node cdn external "CDN" "edge cache"
+node users screen "Users" "browser"
+node igw runtime "Internet gateway"
+node alb runtime "Load balancer" "ALB"
+node nat runtime "NAT gateway"
+node bastion runtime "Bastion host"
+node appa service "App server" "AZ a"
+node appb service "App server" "AZ b"
+node dbp store logo=postgresql "PostgreSQL" "primary"
+node dbr store logo=postgresql "PostgreSQL" "replica"
+
+grid gap_x="HTTP","HTTPS" gap_y="egress","HTTP","outbound","reads"
+  internet  cdn  users
+  igw       igw  igw
+  nat       alb  bastion
+  appa      alb  appb
+  dbp       -    dbr
+
+group vpc runtime "VPC" igw alb nat bastion appa appb dbp dbr
+group aza external "AZ a" nat appa dbp
+group azb external "AZ b" bastion appb dbr
+group puba screen "Public" nat
+group pubb screen "Public" bastion
+group priva service "Private" appa dbp
+group privb service "Private" appb dbr
+
+link l1 users cdn "HTTPS"
+link l2 cdn igw "origin"
+link l3 igw alb "HTTP"
+link l4 alb appa "HTTP"
+link l5 alb appb "HTTP"
+link l6 appa dbp "SQL"
+link l7 appb dbr "reads"
+link l8 dbp dbr "replication" dashed
+link l9 appa nat "outbound"
+link l10 nat igw
+link l11 igw internet "egress"
+link l12 igw bastion "SSH"
+link l13 bastion appb "SSH"
+
+legend screen="client" external="outside service" runtime="network" service="our code" store="database" line="replication",dashed

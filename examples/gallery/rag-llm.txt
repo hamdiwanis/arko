@@ -1,0 +1,43 @@
+label "A retrieval-augmented chat app: the chat API checks a Redis cache, loads history from PostgreSQL, retrieves chunks from a vector store, builds a prompt for Claude and passes answers through guardrails, while an ingestion pipeline loads, chunks and embeds documents"
+out ../../docs/gallery/rag-llm.svg
+
+node app screen "Chat app" "web UI"
+node api service "Chat API" "orchestrator"
+node cache store logo=redis "Redis" "response cache"
+node history store logo=postgresql "PostgreSQL" "conversations"
+node llm external logo=claude "Claude" "LLM"
+node guard service "Guardrails" "input · output"
+node prompt service "Prompt builder" "context + history"
+node tracing runtime "Tracing" "spans · evals"
+node retriever service "Retriever" "top-k search"
+node vector store "Vector store" "embeddings"
+node loader service "Loader" "PDF · HTML"
+node chunker service "Chunker" "800 tokens"
+node embedder service "Embedder" "embedding model"
+
+grid gap_x="context","search" gap_y="message",-,"prompt","query","vectors"
+  -        app        -
+  cache    api        history
+  llm      api        guard
+  prompt   api        tracing
+  -        retriever  vector
+  loader   chunker    embedder
+
+group gen service "Generation" llm prompt
+group ingest service "Ingestion" loader chunker embedder
+
+link l1 app api "message"
+link l2 api cache "lookup"
+link l3 api history "turns"
+link l4 llm api "answer" dashed
+link l5 api guard "check"
+link l6 api tracing "spans"
+link l7 api prompt "context"
+link l8 prompt llm "prompt"
+link l9 api retriever "query"
+link l10 retriever vector "search"
+link l11 loader chunker "pages"
+link l12 chunker embedder "chunks"
+link l13 embedder vector "vectors"
+
+legend screen="client" service="our code" store="data store" external="model API" runtime="observability" line="answer",dashed
