@@ -1,0 +1,155 @@
+"""The Aurora style: white cards with a gradient icon chip, hairline borders, arrow labels on pills.
+Loaded by Diagram(..., style="aurora"). See references/style-aurora.md for how to size and use it."""
+import html, math
+from diagram import Diagram, text_width, logo_svg
+
+# kind -> (gradient start, gradient end, pale tint for state pills)
+KINDS = {
+    "service":  ("#6366F1", "#4338CA", "#EEF2FF"),
+    "screen":   ("#A855F7", "#7C3AED", "#F5F0FF"),
+    "store":    ("#FBBF24", "#F59E0B", "#FFF7E0"),
+    "external": ("#94A3B8", "#64748B", "#F1F5F9"),
+    "runtime":  ("#34D399", "#059669", "#E8FAF2"),
+    "good":     ("#34D399", "#059669", "#E8FAF2"),
+    "bad":      ("#FB923C", "#C2410C", "#FFF1E6"),
+    "held":     ("#FBBF24", "#F59E0B", "#FFF7E0"),
+    "neutral":  ("#94A3B8", "#64748B", "#FFFFFF"),
+}
+NAMES = {"service": "Service", "screen": "Screen / client", "store": "Data store", "external": "External system", "runtime": "Workload / runtime",
+         "good": "Success / final", "bad": "Failure", "held": "Held / waiting", "neutral": "Other"}
+
+
+def _glyph(kind, cx, cy, s):
+    u = s / 24; c = "#FFFFFF"
+    if kind in ("store", "held"):
+        return "".join(f'<ellipse cx="{cx:.1f}" cy="{cy + dy * u:.1f}" rx="{7 * u:.1f}" ry="{2.6 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.7 * u:.2f}"/>' for dy in (-5, 0, 5))
+    if kind == "screen":
+        return (f'<rect x="{cx - 8 * u:.1f}" y="{cy - 6 * u:.1f}" width="{16 * u:.1f}" height="{12 * u:.1f}" rx="{2 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.7 * u:.2f}"/>'
+                f'<line x1="{cx - 8 * u:.1f}" y1="{cy - 2.3 * u:.1f}" x2="{cx + 8 * u:.1f}" y2="{cy - 2.3 * u:.1f}" stroke="{c}" stroke-width="{1.5 * u:.2f}"/>')
+    if kind in ("runtime", "good"):
+        return f'<path d="M{cx - 7 * u:.1f},{cy - 5 * u:.1f} l{5 * u:.1f},{5 * u:.1f} l{-5 * u:.1f},{5 * u:.1f} M{cx + 0.5 * u:.1f},{cy + 5 * u:.1f} h{7 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.9 * u:.2f}" stroke-linecap="round" stroke-linejoin="round"/>'
+    if kind in ("external", "bad", "neutral"):
+        return f'<path d="M{cx - 5 * u:.1f},{cy + 5 * u:.1f} L{cx + 5 * u:.1f},{cy - 5 * u:.1f} M{cx - 1.5 * u:.1f},{cy - 5 * u:.1f} h{6.5 * u:.1f} v{6.5 * u:.1f}" fill="none" stroke="{c}" stroke-width="{1.9 * u:.2f}" stroke-linecap="round" stroke-linejoin="round"/>'
+    pts = " ".join(f"{cx + 7.5 * u * math.cos(math.radians(a)):.1f},{cy + 7.5 * u * math.sin(math.radians(a)):.1f}" for a in range(30, 390, 60))
+    return f'<polygon points="{pts}" fill="none" stroke="{c}" stroke-width="{1.7 * u:.2f}" stroke-linejoin="round"/><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{2.3 * u:.1f}" fill="{c}"/>'
+
+
+class Style(Diagram):
+    ink, line, accent = "#0F172A", "#7C869B", "#F43F5E"
+    label_pad = 6
+    label_gap = (9, 15)
+    pal = KINDS
+    thick_c = "#059669"
+    # surfaces: card, card border, external border, panel, panel border, second-line text, pill text, group title, frame chip, frame chip text, shadow
+    card, edge_c, ext_c, panel, panel_c, sub, pill_ink, title_c, chip, chip_ink, shadow = (
+        "#FFFFFF", "#E2E8F0", "#CBD5E1", "#F8FAFC", "#E2E8F0", "#5B6478", "#334155", "#475569", "#E0E7FF", "#3730A3", ("#1E1B4B", 0.10))
+
+    def _lines(self, x, y, lines, size=12, anchor="start", lh=15, bold_first=True, fill=None, sub=True):
+        sub = self.sub if sub is True else sub
+        y0 = y - (len(lines) - 1) * lh / 2; out = []
+        for i, t in enumerate(lines):
+            col = (fill or self.ink) if i == 0 or not sub else sub
+            w = ' font-weight="600"' if bold_first and i == 0 else ''
+            out.append(f'<text x="{x:.1f}" y="{y0 + i * lh:.1f}" font-size="{size}" text-anchor="{anchor}" dominant-baseline="middle" fill="{col}"{w}>{html.escape(t)}</text>')
+        return "".join(out)
+
+    def size(self, lines, logo=None, pill=False):
+        if pill: return math.ceil((max(len(t) for t in lines) * 6.6 + 40) / 10) * 10, 14 * len(lines) + 24
+        h = {1: 36, 2: 56}.get(len(lines), 15 * len(lines) + 26)
+        return math.ceil((max(len(t) * 12 * (0.58 if i == 0 else 0.54) for i, t in enumerate(lines)) + (58 if h >= 52 else 42)) / 2) * 2, h
+
+    def _card(self, id, x, y, w, h, lines, kind, logo):
+        w, h = self._wh(w, h, lines); cy = y + h / 2; cs = 30 if h >= 52 and w >= 130 else 20; cx0 = x + (10 if cs == 30 else 7); tx = cx0 + cs + (9 if cs == 30 else 7)
+        for i, t in enumerate(lines):
+            tw = len(t) * 12 * (0.58 if i == 0 else 0.54)
+            if t and tw > x + w - tx - 8:
+                self.problems.append(f'text overflow: "{t}" in {id} needs a card about {tx - x + tw + 10:.0f}px wide (icon chip included), it is {w}px')
+        if len(lines) * 15 > h - 8:
+            self.problems.append(f"text overflow: {len(lines)} lines in {id} need about {len(lines) * 15 + 12}px, the card is {h}px high")
+        ext = kind == "external"; dash = ' stroke-dasharray="5 4"' if ext else ''
+        g = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{min(12, h / 2.6):.0f}" fill="{self.card}" stroke="{self.ext_c if ext else self.edge_c}" stroke-width="1.2"{dash} filter="url(#card)"/>'
+             f'<rect x="{cx0}" y="{cy - cs / 2}" width="{cs}" height="{cs}" rx="{cs * 0.3:.0f}" fill="url(#g-{kind})"/>')
+        g += logo_svg(logo, cx0 + cs * 0.2, cy - cs * 0.3, cs * 0.6, "#FFFFFF") if logo else _glyph(kind, cx0 + cs / 2, cy, cs * 0.8)
+        self.draw[id] = g + self._lines(tx, cy, lines)
+        self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
+
+    def box(self, id, x, y, w, h, lines, kind="service", pill=False, bold_first=None, logo=None):
+        if not pill: return self._card(id, x, y, w, h, lines, kind, logo)
+        a, b, tint = self.pal[kind]; w, h = self._wh(w, h, lines, pill=True)
+        self._fit(id, lines, w, h, False)
+        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{h / 2}" fill="{tint}" stroke="{b}" stroke-width="1.5"/>'
+                         + self._lines(x + w / 2, y + h / 2, lines, anchor="middle", bold_first=len(lines) > 1))
+        self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
+
+    def store(self, id, x, y, w, h, lines, kind="store", logo=None):
+        self._card(id, x, y, w, h, lines, kind, logo)
+
+    def group(self, id, x, y, w, h, label, kind=None):
+        col = self.pal[kind][0 if self.card != "#FFFFFF" else 1] if kind else self.title_c
+        lab = f'<text x="{x + 14}" y="{y + 20}" font-size="10.5" font-weight="700" letter-spacing="0.9" fill="{col}">{html.escape(label.upper())}</text>'
+        self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{self.panel}" stroke="{self.panel_c}" stroke-width="1"/>' + lab
+        self.groupdraw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="none" stroke="#94A3B8" stroke-width="1.2"/>' + lab
+        self.labels.append((id, x + 14, y + 9, x + 14 + len(label) * 7.6, y + 26))
+        self.grp[id] = (x, y, w, h); self.order.append(("n", id))
+
+    def frame(self, id, x, y, w, h, label):
+        tw = text_width(label, 11, True) + 16
+        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{self.panel}" stroke="{self.panel_c}"/>'
+                         f'<rect x="{x + 8}" y="{y + 7}" width="{tw:.0f}" height="20" rx="10" fill="{self.chip}"/>'
+                         f'<text x="{x + 16}" y="{y + 21}" font-size="11" font-weight="600" fill="{self.chip_ink}">{html.escape(label)}</text>')
+        self.labels.append((id, x + 8, y + 7, x + 8 + tw, y + 27))
+        self.grp[id] = (x, y, w, h); self.order.append(("n", id))
+
+    def _edge(self, id, color=None, flow=False):
+        e = self.edges[id]; pts = e["pts"]; color = color or e["color"]
+        if e["thick"] and not flow and color == self.line: color = self.thick_c
+        (xa, ya), (xb, yb) = pts[-2], pts[-1]
+        ang = math.atan2(yb - ya, xb - xa); L, Wd = 9, 4.2
+        bx, by = xb - L * math.cos(ang), yb - L * math.sin(ang)
+        p1 = (bx - Wd * math.sin(ang), by + Wd * math.cos(ang)); p2 = (bx + Wd * math.sin(ang), by - Wd * math.cos(ang))
+        body = pts[:-1] + [(bx, by)]
+        d = f"M{body[0][0]:.1f},{body[0][1]:.1f}"
+        for i in range(1, len(body)):
+            x, y = body[i]
+            if i < len(body) - 1:
+                px, py = body[i - 1]; nx, ny = body[i + 1]
+                l1 = math.hypot(x - px, y - py) or 1; l2 = math.hypot(nx - x, ny - y) or 1; r = min(12, l1 / 2, l2 / 2)
+                d += f" L{x - (x - px) / l1 * r:.1f},{y - (y - py) / l1 * r:.1f} Q{x:.1f},{y:.1f} {x + (nx - x) / l2 * r:.1f},{y + (ny - y) / l2 * r:.1f}"
+            else:
+                d += f" L{x:.1f},{y:.1f}"
+        sw = 3 if e["thick"] else (2.4 if flow else 1.6)
+        da = ' stroke-dasharray="7 5"' if flow else (' stroke-dasharray="5 4"' if e["dashed"] else "")
+        an = '<animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.9s" repeatCount="indefinite"/>' if flow else ""
+        g = (f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"{da}>{an}</path>'
+             f'<polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>')
+        if not flow:
+            g += f'<circle cx="{pts[0][0]:.1f}" cy="{pts[0][1]:.1f}" r="2.8" fill="{self.card}" stroke="{color}" stroke-width="1.4"/>'
+        if e["label"]:
+            lines = e["label"] if isinstance(e["label"], list) else [e["label"]]
+            tw = max(text_width(s, 11, True) for s in lines) + 14; th = len(lines) * 13 + 7; ax, ay = e["at"]
+            px = ax - 7 if e["anchor"] == "start" else ax - tw + 7 if e["anchor"] == "end" else ax - tw / 2
+            g += f'<rect x="{px:.1f}" y="{ay - th / 2:.1f}" width="{tw:.1f}" height="{th}" rx="{th / 2 if len(lines) == 1 else 7}" fill="{self.card}" stroke="{self.edge_c}"/>'
+            g += self._lines(ax, ay, lines, size=11, anchor=e["anchor"], lh=13, bold_first=False, fill=self.pill_ink, sub=None)
+        return g
+
+    def legend(self, x=None, y=None, kinds=(), lines=()):
+        x, y = self._below(x, y); cx = x; g = []; right = max([x + 420] + [r[0] + r[2] for r in list(self.rect.values()) + list(self.grp.values())])   # wraps at the drawing's right edge
+        for k in kinds:
+            k, custom = (k, None) if isinstance(k, str) else k
+            name = custom or NAMES[k]; a, b, tint = self.pal[k]
+            if cx > x and cx + 24 + text_width(name, 11) > right: cx = x; y += 22
+            if k == "neutral":
+                g.append(f'<rect x="{cx + 2}" y="{y - 7}" width="14" height="14" rx="7" fill="{self.card}" stroke="{b}" stroke-width="1.4"/>')
+            else:
+                g.append(f'<rect x="{cx + 2}" y="{y - 7}" width="14" height="14" rx="4.5" fill="url(#g-{k})"/>')
+            g.append(self._text(cx + 24, y, [name], size=11, anchor="start", owner="legend")); cx += 24 + text_width(name, 11) + 22
+        for name, dashed, thick, color in lines:
+            if cx > x and cx + 32 + text_width(name, 11) > right: cx = x; y += 22
+            d = ' stroke-dasharray="5 4"' if dashed else ""
+            g.append(f'<line x1="{cx}" y1="{y}" x2="{cx + 26}" y2="{y}" stroke="{color or (self.thick_c if thick else self.line)}" stroke-width="{3 if thick else 1.6}"{d}/>')
+            g.append(self._text(cx + 32, y, [name], size=11, anchor="start", owner="legend")); cx += 32 + text_width(name, 11) + 22
+        self.extra.append("".join(g))
+
+    def _defs(self):
+        return ("<defs>" + "".join(f'<linearGradient id="g-{k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient>' for k, (a, b, _) in self.pal.items())
+                + '<filter id="card" x="-10%" y="-25%" width="120%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="' + self.shadow[0] + f'" flood-opacity="{self.shadow[1]}"/></filter></defs>')

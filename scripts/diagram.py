@@ -1,0 +1,441 @@
+"""Hand-laid SVG diagrams: you choose every position, this draws and checks them.
+
+    from diagram import Diagram
+    d = Diagram(900, 420, "What the picture shows, as one sentence")
+    d.group("api", 40, 40, 400, 140, "api")
+    d.box("http", 60, 80, 160, 56, ["HTTP outlet", "REST + SSE"], kind="service")
+    d.store("pg", 560, 76, 150, 64, ["Postgres"])
+    d.edge("http-pg", [d.at("http", "r"), d.at("pg", "l")], "read / write", at=(390, 96), anchor="middle")
+    d.legend(40, 330, ["service", "store"])
+    d.save("out.svg")            # prints the problems check() finds
+
+Coordinates are pixels in the viewBox. See SKILL.md for the method.
+"""
+import html, importlib, math, os, re, sys
+
+FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
+INK = "#0F172A"
+LINE = "#475569"        # arrows are neutral slate, so colour belongs to the boxes
+ACCENT = "#F43F5E"      # the animated highlight; no kind uses it
+# kind -> (fill, stroke, dashed, legend text). The house palette: indigo, violet, amber, emerald, slate, orange.
+KINDS = {
+    "service":  ("#E0E7FF", "#6366F1", False, "Service"),
+    "screen":   ("#F3E8FF", "#A855F7", False, "Screen / client"),
+    "store":    ("#FEF3C7", "#F59E0B", False, "Data store"),
+    "external": ("#F1F5F9", "#94A3B8", True,  "External system"),
+    "runtime":  ("#D1FAE5", "#10B981", False, "Workload / runtime"),
+    "good":     ("#D1FAE5", "#10B981", False, "Success / final"),
+    "bad":      ("#FFEDD5", "#F97316", False, "Failure"),
+    "held":     ("#FEF3C7", "#F59E0B", False, "Held / waiting"),
+    "neutral":  ("#FFFFFF", "#94A3B8", False, "Other"),
+}
+GROUP_FILL, GROUP_STROKE = "#F8FAFC", "#CBD5E1"
+LOGO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "logos")
+
+
+def logos():
+    """Names of the technology logos available for box(..., logo=name)."""
+    return sorted(f[:-4] for f in os.listdir(LOGO_DIR) if f.endswith(".svg")) if os.path.isdir(LOGO_DIR) else []
+
+
+def logo_svg(name, x, y, size, color=None):
+    """The logo drawn at (x, y), size px square, in its brand colour unless color is given."""
+    p = os.path.join(LOGO_DIR, name + ".svg")
+    if not os.path.exists(p): raise ValueError(f"no logo named {name}; available: {', '.join(logos())}")
+    s = open(p).read(); path = re.search(r'<path d="([^"]+)"', s).group(1); brand = re.search(r'fill="(#[0-9A-Fa-f]+)"', s)
+    return f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 24:.3f})"><path d="{path}" fill="{color or (brand.group(1) if brand else INK)}"/></g>'
+
+
+def text_width(t, size=12, bold=False, italic=False):
+    return len(t) * size * (0.55 if italic else 0.53 if bold else 0.49)
+
+
+class Diagram:
+    ink, line, accent, bg = INK, LINE, ACCENT, "#FFFFFF"
+    palette, group_fill, group_stroke, logo_color = KINDS, GROUP_FILL, GROUP_STROKE, None
+    label_pad = 0            # extra room a style's arrow labels take
+    label_gap = (6, 8)       # distance of a link() label above a horizontal arrow, beside a vertical one
+
+    def __new__(cls, width=0, height=0, label="", style="classic"):
+        if cls is Diagram and style != "classic":      # another style lives in scripts/style_<name>.py, loaded only when asked for
+            cls = importlib.import_module("style_" + style.replace("-", "_")).Style
+        return object.__new__(cls)
+
+    def __init__(self, width, height, label, style="classic"):
+        """style: "classic" (default). Other styles are named in SKILL.md; use one only when the user asks for it."""
+        self.W, self.H, self.label = width, height, label
+        self.X0 = self.Y0 = 0   # fit() moves the origin
+        self.lines_x = {}       # lifeline id -> (x, y1, y2)
+        self.groupdraw = {}     # group id -> svg without its fill, for animation frames
+        self.draw = {}      # id -> svg of a node
+        self.rect = {}      # id -> (x, y, w, h) of boxes, stores, dots
+        self.grp = {}       # id -> (x, y, w, h) of groups and frames
+        self.edges = {}     # id -> dict
+        self.order = []
+        self.extra = []     # legend, free text
+        self.problems = []
+        self.labels = []    # (owner, x0, y0, x1, y1)
+
+    # ---------- text ----------
+    def _text(self, x, y, lines, size=12, anchor="middle", bold_first=False, muted=False, lh=None, fill=None, owner=None):
+        lh = lh or size + 2; fill = fill or self.ink; pad = self.label_pad if owner and owner.startswith("edge ") else 0
+        y0 = y - (len(lines) - 1) * lh / 2
+        out = []
+        for i, t in enumerate(lines):
+            b = bold_first and i == 0
+            w = text_width(t, size, b, muted)
+            x0 = x - w / 2 if anchor == "middle" else (x - w if anchor == "end" else x)
+            if owner:
+                self.labels.append((owner, x0 - pad, y0 + i * lh - size / 2 - 1 - pad / 2, x0 + w + pad, y0 + i * lh + size / 2 + 1 + pad / 2))
+            a = ' font-weight="600"' if b else ''
+            m = ' font-style="italic" fill-opacity="0.8"' if muted else ''
+            out.append(f'<text x="{x:.1f}" y="{y0 + i * lh:.1f}" font-size="{size}" text-anchor="{anchor}" dominant-baseline="middle" fill="{fill}"{a}{m}>{html.escape(t)}</text>')
+        return ''.join(out)
+
+    def _fit(self, id, lines, w, h, bold_first):
+        for i, t in enumerate(lines):
+            tw = text_width(t, 12, bold_first and i == 0)
+            if t and tw > w - 14:
+                self.problems.append(f'text overflow: "{t}" in {id} needs about {tw + 16:.0f}px, the box is {w}px wide')
+        if len(lines) * 14 > h - 8:
+            self.problems.append(f'text overflow: {len(lines)} lines in {id} need about {len(lines) * 14 + 12}px, the box is {h}px high')
+
+    # ---------- nodes ----------
+    def size(self, lines, logo=None, pill=False):
+        """(w, h) that fits these lines. Pass w=None or h=None to box()/store() to use it; for a column of
+        boxes take the largest: w = max(d.size(a)[0], d.size(b)[0])."""
+        tw = max(text_width(t, 12, len(lines) > 1 and i == 0) for i, t in enumerate(lines)) * 1.1
+        return math.ceil((tw + (28 if not pill else 24) + (24 if logo else 0)) / 10) * 10, 14 * len(lines) + (26 if len(lines) > 1 else 22)
+
+    def _wh(self, w, h, lines, logo=None, pill=False):
+        aw, ah = self.size(lines, logo, pill); return (aw if w is None else w), (ah if h is None else h)
+
+    def _logo_text(self, x, cy, w, lines, bold_first, logo):
+        """Text centred in a box, with the logo to its left when there is one."""
+        if not logo: return self._text(x + w / 2, cy, lines, bold_first=bold_first)
+        s = 18 if len(lines) > 1 else 15; tw = max(text_width(t, 12, bold_first and i == 0) for i, t in enumerate(lines))
+        return logo_svg(logo, x + (w - tw - s - 6) / 2, cy - s / 2, s, self.logo_color) + self._text(x + (w + s + 6) / 2, cy, lines, bold_first=bold_first)
+
+    def box(self, id, x, y, w, h, lines, kind="service", pill=False, bold_first=None, logo=None):
+        """A rectangle. lines: list of strings; the first is bold when there are several. pill=True for states.
+        w, h: pixels, or None to fit the text (see size()).
+        logo: name of a technology logo (see logos()), only for a node that is that named technology."""
+        fill, stroke, dashed, _ = self.palette[kind]; w, h = self._wh(w, h, lines, logo, pill)
+        bold_first = len(lines) > 1 if bold_first is None else bold_first
+        self._fit(id, lines, w - (24 if logo else 0), h, bold_first)
+        d = ' stroke-dasharray="5 4"' if dashed else ''
+        rx = h / 2 if pill else 10
+        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="1.5"{d}/>'
+                         + self._logo_text(x, y + h / 2, w, lines, bold_first, logo))
+        self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
+
+    def store(self, id, x, y, w, h, lines, kind="store", logo=None):
+        """A cylinder, for databases, queues with state, buckets. logo: as for box()."""
+        fill, stroke, _, _ = self.palette[kind]; r = 9; w, h = self._wh(w, h, lines, logo); h = h + r if h < 50 else h
+        self._fit(id, lines, w - (24 if logo else 0), h - r, len(lines) > 1)
+        self.draw[id] = (f'<path d="M{x},{y + r} a{w / 2},{r} 0 0 1 {w},0 v{h - 2 * r} a{w / 2},{r} 0 0 1 -{w},0 z" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
+                         f'<path d="M{x},{y + r} a{w / 2},{r} 0 0 0 {w},0" fill="none" stroke="{stroke}" stroke-width="1.5"/>'
+                         + self._logo_text(x, y + h / 2 + r / 2 + 1, w, lines, len(lines) > 1, logo))
+        self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
+
+    def group(self, id, x, y, w, h, label, kind=None):
+        """A container drawn behind what is inside it. Declare it before its children. Label sits top-left."""
+        lab = f'<text x="{x + 12}" y="{y + 20}" font-size="13" font-weight="600" fill="{self.ink}">{html.escape(label)}</text>'
+        self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="{self.group_fill}" stroke="{self.group_stroke}" stroke-width="1"/>' + lab
+        self.groupdraw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="none" stroke="{self.ink}" stroke-opacity="0.55" stroke-width="1.2"/>' + lab
+        self.labels.append((id, x + 12, y + 8, x + 12 + text_width(label, 13, True), y + 26))
+        self.grp[id] = (x, y, w, h); self.order.append(("n", id))
+
+    def dot(self, id, x, y, end=False):
+        """Start marker of a state machine; end=True draws the ringed end marker."""
+        g = f'<circle cx="{x}" cy="{y}" r="6" fill="{self.ink}"/>'
+        if end:
+            g += f'<circle cx="{x}" cy="{y}" r="10" fill="none" stroke="{self.ink}" stroke-width="1.5"/>'
+        r = 10 if end else 6
+        self.draw[id] = g; self.rect[id] = (x - r, y - r, 2 * r, 2 * r); self.order.append(("n", id))
+
+    def lifeline(self, id, x, y1, y2):
+        """Dashed vertical line under an actor of a sequence diagram. Messages may start and end on it.
+        Declare frames first, then lifelines, then the actor boxes, so nothing is painted over."""
+        self.lines_x[id] = (x, y1, y2)
+        self.draw[id] = f'<line x1="{x}" y1="{y1}" x2="{x}" y2="{y2}" stroke="{self.ink}" stroke-opacity="0.4" stroke-dasharray="4 4"/>'
+        self.order.append(("n", id))
+
+    def frame(self, id, x, y, w, h, label):
+        """A labelled frame around messages of a sequence diagram (alt, else, loop). Declare frames before lifelines."""
+        tw = text_width(label, 11, True) + 16
+        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{self.group_fill}" stroke="{self.group_stroke}"/>'
+                         f'<rect x="{x}" y="{y}" width="{tw:.0f}" height="20" fill="{self.group_stroke}" fill-opacity="0.12"/>'
+                         f'<text x="{x + 8}" y="{y + 14}" font-size="11" font-weight="600" fill="{self.ink}">{html.escape(label)}</text>')
+        self.labels.append((id, x, y, x + tw, y + 20))
+        self.grp[id] = (x, y, w, h); self.order.append(("n", id))
+
+    def note(self, x, y, lines, anchor="start", size=11):
+        """Free text, for a footnote. Prefer the caption outside the SVG for sentences."""
+        self.extra.append(self._text(x, y, lines, size=size, anchor=anchor, muted=True, owner="note"))
+
+    def _kind(self, id, kind):
+        self.kinds = getattr(self, "kinds", {}); self.kinds[id] = kind
+
+    # ---------- anchors ----------
+    def at(self, id, side, t=0.5):
+        """A point on the border of a node or group. side: t, b, l, r. t: 0..1 along that side (left to right, top to bottom)."""
+        x, y, w, h = self.rect.get(id) or self.grp[id]
+        return {"t": (x + w * t, y), "b": (x + w * t, y + h), "l": (x, y + h * t), "r": (x + w, y + h * t)}[side]
+
+    # ---------- edges ----------
+    def edge(self, id, pts, label=None, at=None, anchor=None, dashed=False, thick=False, color=None):
+        """An arrow along pts (list of (x, y), horizontal and vertical segments), head at the last point.
+        label: string or list of lines. Left alone it sits centred above the longest horizontal segment (or
+        beside the longest vertical one); at=(x, y) is the centre of its first line, anchor start|middle|end."""
+        if label and at is None:
+            n = len(label) if isinstance(label, list) else 1
+            (x1, y1), (x2, y2) = max(zip(pts, pts[1:]), key=lambda s: abs(s[1][0] - s[0][0]) + abs(s[1][1] - s[0][1]))
+            if abs(x2 - x1) >= abs(y2 - y1): at, anchor = ((x1 + x2) / 2, y1 - self.label_gap[0] - 6.5 * n), anchor or "middle"
+            else: at, anchor = (x1 + self.label_gap[1], (y1 + y2) / 2), anchor or "start"
+        anchor = anchor or "start"
+        self.edges[id] = dict(pts=[(float(a), float(b)) for a, b in pts], label=label, at=at, anchor=anchor, dashed=dashed, thick=thick, color=color or self.line)
+        self.order.append(("e", id))
+        if label:
+            lines = label if isinstance(label, list) else [label]
+            self._text(at[0], at[1], lines, size=11, anchor=anchor, lh=13, owner="edge " + id)
+
+    def _edge(self, id, color=None, flow=False):
+        e = self.edges[id]; pts = e["pts"]; color = color or e["color"]
+        (xa, ya), (xb, yb) = pts[-2], pts[-1]
+        ang = math.atan2(yb - ya, xb - xa); L, Wd = 9, 4.2
+        bx, by = xb - L * math.cos(ang), yb - L * math.sin(ang)
+        p1 = (bx - Wd * math.sin(ang), by + Wd * math.cos(ang)); p2 = (bx + Wd * math.sin(ang), by - Wd * math.cos(ang))
+        body = pts[:-1] + [(bx, by)]
+        d = f'M{body[0][0]:.1f},{body[0][1]:.1f}'
+        for i in range(1, len(body)):
+            x, y = body[i]
+            if i < len(body) - 1:
+                px, py = body[i - 1]; nx, ny = body[i + 1]
+                l1 = math.hypot(x - px, y - py) or 1; l2 = math.hypot(nx - x, ny - y) or 1; r = min(7, l1 / 2, l2 / 2)
+                d += f' L{x - (x - px) / l1 * r:.1f},{y - (y - py) / l1 * r:.1f} Q{x:.1f},{y:.1f} {x + (nx - x) / l2 * r:.1f},{y + (ny - y) / l2 * r:.1f}'
+            else:
+                d += f' L{x:.1f},{y:.1f}'
+        sw = 3 if e["thick"] else (2.4 if flow else 1.5)
+        da = ' stroke-dasharray="7 5"' if flow else (' stroke-dasharray="5 4"' if e["dashed"] else '')
+        an = '<animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.9s" repeatCount="indefinite"/>' if flow else ''
+        g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{da}>{an}</path><polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>'
+        if e["label"]:
+            lines = e["label"] if isinstance(e["label"], list) else [e["label"]]
+            g += self._text(e["at"][0], e["at"][1], lines, size=11, anchor=e["anchor"], muted=True, lh=13)
+        return g
+
+    # ---------- legend ----------
+    def legend(self, x=None, y=None, kinds=(), lines=()):
+        """A horizontal legend. Leave x and y out to put it under everything drawn so far, left-aligned (call it last). kinds: node kinds used, each a name or (name, "text to show"). lines: [(text, dashed, thick, color)] for line styles that carry meaning."""
+        x, y = self._below(x, y); cx = x; g = []; right = max([x + 420] + [r[0] + r[2] for r in list(self.rect.values()) + list(self.grp.values())])   # wraps at the drawing's right edge
+        for k in kinds:
+            k, custom = (k, None) if isinstance(k, str) else k
+            fill, stroke, dashed, name = self.palette[k]
+            name = custom or name
+            if cx > x and cx + 24 + text_width(name, 11) > right: cx = x; y += 22
+            d = ' stroke-dasharray="4 3"' if dashed else ''
+            g.append(f'<rect x="{cx}" y="{y - 7}" width="18" height="14" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.3"{d}/>')
+            g.append(self._text(cx + 24, y, [name], size=11, anchor="start", owner="legend")); cx += 24 + text_width(name, 11) + 22
+        for name, dashed, thick, color in lines:
+            if cx > x and cx + 32 + text_width(name, 11) > right: cx = x; y += 22
+            d = ' stroke-dasharray="5 4"' if dashed else ''
+            g.append(f'<line x1="{cx}" y1="{y}" x2="{cx + 26}" y2="{y}" stroke="{color or self.line}" stroke-width="{3 if thick else 1.5}"{d}/>')
+            g.append(self._text(cx + 32, y, [name], size=11, anchor="start", owner="legend")); cx += 32 + text_width(name, 11) + 22
+        self.extra.append(''.join(g))
+
+    def _below(self, x, y):
+        if x is not None and y is not None: return x, y
+        rs = list(self.rect.values()) + list(self.grp.values())
+        ys = [r[1] + r[3] for r in rs] + [p[1] for e in self.edges.values() for p in e["pts"]] + [l[4] for l in self.labels] + [l[2] for l in self.lines_x.values()]
+        return (min(r[0] for r in rs) if x is None else x), (max(ys) + 30 if y is None else y)
+
+    # ---------- checks ----------
+    def check(self):
+        """Problems a reader would see: overflowing text, arrows through boxes, crossings, labels on lines."""
+        P = list(self.problems)
+        def inside(px, py, r, pad=0):
+            x, y, w, h = r; return x + pad < px < x + w - pad and y + pad < py < y + h - pad
+        def on_border(p, r, tol=2.5):
+            x, y, w, h = r; px, py = p
+            return (x - tol <= px <= x + w + tol and y - tol <= py <= y + h + tol) and not inside(px, py, r, tol)
+        def seg_rect(a, b, r):
+            x, y, w, h = r; x0, x1 = sorted((a[0], b[0])); y0, y1 = sorted((a[1], b[1]))
+            return x0 < x + w - 1 and x1 > x + 1 and y0 < y + h - 1 and y1 > y + 1
+        segs = []
+        for id, e in self.edges.items():
+            pts = e["pts"]; ends = set()
+            for p in (pts[0], pts[-1]):
+                hit = [n for n, r in list(self.rect.items()) + list(self.grp.items()) if on_border(p, r)]
+                hit += [n for n, (lx, y1, y2) in self.lines_x.items() if abs(p[0] - lx) < 2.5 and y1 - 2 <= p[1] <= y2 + 2]
+                if not hit: P.append(f"edge {id}: end ({p[0]:.0f},{p[1]:.0f}) is not on the border of any node")
+                ends.update(hit)
+            for a, b in zip(pts, pts[1:]):
+                if abs(a[0] - b[0]) > 0.5 and abs(a[1] - b[1]) > 0.5:
+                    P.append(f"edge {id}: segment ({a[0]:.0f},{a[1]:.0f})-({b[0]:.0f},{b[1]:.0f}) is diagonal")
+                for n, r in self.rect.items():
+                    if n not in ends and seg_rect(a, b, r): P.append(f"edge {id} passes through {n}")
+                segs.append((id, a, b))
+        for i, (e1, a, b) in enumerate(segs):
+            for e2, c, d in segs[i + 1:]:
+                if e1 == e2: continue
+                h, v = ((a, b), (c, d)) if abs(a[1] - b[1]) < 0.5 else ((c, d), (a, b))
+                if abs(h[0][1] - h[1][1]) < 0.5 and abs(v[0][0] - v[1][0]) < 0.5:
+                    hx0, hx1 = sorted((h[0][0], h[1][0])); vy0, vy1 = sorted((v[0][1], v[1][1]))
+                    if hx0 + 1 < v[0][0] < hx1 - 1 and vy0 + 1 < h[0][1] < vy1 - 1:
+                        P.append(f"edges {e1} and {e2} cross at ({v[0][0]:.0f},{h[0][1]:.0f})")
+        for i, (owner, x0, y0, x1, y1) in enumerate(self.labels):
+            if x0 < self.X0 + 2 or y0 < self.Y0 + 2 or x1 > self.X0 + self.W - 2 or y1 > self.Y0 + self.H - 2:
+                P.append(f"label of {owner} leaves the canvas (x {x0:.0f}..{x1:.0f}, y {y0:.0f}..{y1:.0f})")
+            if owner.startswith("edge ") or owner in ("legend", "note"):
+                for n, r in self.rect.items():
+                    if x0 < r[0] + r[2] and x1 > r[0] and y0 < r[1] + r[3] and y1 > r[1]: P.append(f"label of {owner} overlaps {n}")
+                for e, a, b in segs:
+                    if seg_rect(a, b, (x0, y0 + 2, x1 - x0, y1 - y0 - 4)): P.append(f"label of {owner} is crossed by edge {e}")
+                for o2, a0, b0, a1, b1 in self.labels[i + 1:]:
+                    if o2 != owner and x0 < a1 and x1 > a0 and y0 < b1 and y1 > b0: P.append(f"labels of {owner} and {o2} overlap")
+        for n, r in self.rect.items():
+            if r[0] < self.X0 or r[1] < self.Y0 or r[0] + r[2] > self.X0 + self.W or r[1] + r[3] > self.Y0 + self.H: P.append(f"{n} leaves the canvas")
+        # compactness and simplicity
+        n_e = len(self.edges)
+        if n_e:
+            straight = 0
+            for id, e in self.edges.items():
+                pts = e["pts"]; bends = len(pts) - 2
+                straight += bends == 0
+                length = sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(pts, pts[1:]))
+                direct = abs(pts[0][0] - pts[-1][0]) + abs(pts[0][1] - pts[-1][1])
+                if bends >= 3: P.append(f"edge {id} has {bends} bends: move a box so it becomes a straight line or a single bend")
+                elif direct > 0 and length > 1.6 * direct + 40: P.append(f"edge {id} takes a detour ({length:.0f}px for ends {direct:.0f}px apart): put its two boxes next to each other")
+            if n_e >= 4 and straight / n_e < 0.5:
+                P.append(f"only {straight} of {n_e} arrows are straight: line connected boxes up on one row or column and use link()")
+        if self.W > 960:
+            P.append(f"canvas is {self.W}px wide: in an 800px column the 12px text shows at {12 * 800 / self.W:.1f}px. Aim for 900 or less, or split the diagram")
+        area = sum(r[2] * r[3] for n, r in self.rect.items())
+        area += sum((x1 - x0) * (y1 - y0) for _, x0, y0, x1, y1 in self.labels)   # labels fill space too
+        if self.rect and not self.lines_x and area / (self.W * self.H) < 0.16:
+            P.append(f"sparse: boxes and labels cover only {100 * area / (self.W * self.H):.0f}% of the canvas. Close the gaps (a gap needs only its label plus 24px) and call fit()")
+        return sorted(set(P))
+
+    def stats(self):
+        """One line on how compact and simple the layout is."""
+        n = len(self.edges); bends = sum(len(e["pts"]) - 2 for e in self.edges.values())
+        straight = sum(len(e["pts"]) == 2 for e in self.edges.values())
+        area = sum(r[2] * r[3] for r in self.rect.values()) / max(self.W * self.H, 1)
+        return f"{self.W:.0f}x{self.H:.0f}px, {len(self.rect)} nodes, {n} arrows ({straight} straight, {bends} bends in all), boxes cover {100 * area:.0f}%"
+
+    # ---------- compact layout helpers ----------
+    def link(self, id, a, b, label=None, shift=0, via=None, at=None, anchor=None, dashed=False, thick=False, color=None):
+        """An arrow from node a to node b by the simplest route, with the label placed beside it.
+        Aligned boxes (sharing a stretch of x or of y) get a straight line; others get one bend.
+        shift: move a straight line sideways (px) when two arrows share the same pair of boxes; a negative
+        shift puts the label above the line, a positive one below.
+        via: for a one-bend route, "h" leaves a horizontally and enters b vertically, "v" the reverse.
+        Prefer this to edge(); use edge() only for a route link() cannot make."""
+        ax, ay, aw, ah = self.rect.get(a) or self.grp[a]; bx, by, bw, bh = self.rect.get(b) or self.grp[b]
+        ox0, ox1 = max(ax, bx), min(ax + aw, bx + bw); oy0, oy1 = max(ay, by), min(ay + ah, by + bh)
+        lines = (label if isinstance(label, list) else [label]) if label else []
+        up = self.label_gap[0] + 6.5 * len(lines); side = self.label_gap[1]
+        if ox1 - ox0 >= 16 and (by >= ay + ah or by + bh <= ay):      # stacked: straight vertical
+            x = (ox0 + ox1) / 2 + shift
+            pts = [(x, ay + ah), (x, by)] if by >= ay + ah else [(x, ay), (x, by + bh)]
+            lat, lanchor = (x + side, (pts[0][1] + pts[1][1]) / 2), "start"
+        elif oy1 - oy0 >= 12 and (bx >= ax + aw or bx + bw <= ax):    # side by side: straight horizontal
+            y = (oy0 + oy1) / 2 + shift
+            pts = [(ax + aw, y), (bx, y)] if bx >= ax + aw else [(ax, y), (bx + bw, y)]
+            lat, lanchor = ((pts[0][0] + pts[1][0]) / 2, (y + up) if shift > 0 else (y - up)), "middle"
+        else:                                                           # one bend
+            acx, acy, bcx, bcy = ax + aw / 2, ay + ah / 2, bx + bw / 2, by + bh / 2
+            if (via or "h") == "h":
+                start = (ax + aw, acy + shift) if bcx > acx else (ax, acy + shift)
+                end = (bcx, by) if bcy > acy else (bcx, by + bh)
+                pts = [start, (bcx, acy + shift), end]
+                lat, lanchor = ((start[0] + bcx) / 2, acy + shift - up), "middle"
+            else:
+                start = (acx + shift, ay + ah) if bcy > acy else (acx + shift, ay)
+                end = (bx, bcy) if bcx > acx else (bx + bw, bcy)
+                pts = [start, (acx + shift, bcy), end]
+                lat, lanchor = ((acx + shift + end[0]) / 2, bcy - up), "middle"
+        self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color)
+
+    def fit(self, margin=24):
+        """Crop the canvas to what is drawn plus a margin. Call it last, before save(), so no space is wasted."""
+        xs, ys = [], []
+        for x, y, w, h in list(self.rect.values()) + list(self.grp.values()): xs += [x, x + w]; ys += [y, y + h]
+        for e in self.edges.values():
+            for x, y in e["pts"]: xs.append(x); ys.append(y)
+        for _, x0, y0, x1, y1 in self.labels: xs += [x0, x1]; ys += [y0, y1]
+        for x, y1, y2 in self.lines_x.values(): xs.append(x); ys += [y1, y2]
+        self.X0, self.Y0 = math.floor(min(xs) - margin), math.floor(min(ys) - margin)
+        self.W, self.H = math.ceil(max(xs) + margin) - self.X0, math.ceil(max(ys) + margin) - self.Y0
+
+    # ---------- output ----------
+    def _body(self):
+        return ''.join(self.draw[i] if k == "n" else self._edge(i) for k, i in self.order) + ''.join(self.extra)
+
+    def _open(self, H, extra=""):
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{self.X0} {self.Y0} {self.W} {H}" role="img" aria-label="{html.escape(self.label + extra)}" '
+                f'font-family="{FONT}" style="max-width:100%;height:auto"><rect x="{self.X0}" y="{self.Y0}" width="{self.W}" height="{H}" fill="{self.bg}"/>' + self._defs())
+
+    def _defs(self):
+        return ""
+
+    def svg(self):
+        return self._open(self.H) + self._body() + '</svg>'
+
+    def _png(self, svg_path, width=None):
+        try:
+            from render import render
+            return render(svg_path, svg_path[:-4] + ".png", width or min(1600, int(self.W * 1.6)))
+        except Exception:
+            return None
+
+    def save(self, path, quiet=False, png=True):
+        """Write the SVG, print what check() finds, and render path-with-.png beside it to look at."""
+        open(path, "w").write(self.svg())
+        P = self.check()
+        if not quiet:
+            shot = self._png(path) if png else None
+            print(f"{path}: {self.stats()}" + (f"\n  look at {shot}" if shot else ""), file=sys.stderr)
+            print(f"  {len(P)} problem(s)" if P else "  no problems found by check()", file=sys.stderr)
+            for p in P: print("  - " + p, file=sys.stderr)
+        return P
+
+    def _frame(self, nodes, edges, caption):
+        for n in nodes:
+            if n not in self.draw: raise KeyError(f"frame names unknown node {n}")
+        ordered = [i for k, i in self.order if k == "n" and i in set(nodes)]      # drawing order, whatever order was given
+        return (''.join(self.groupdraw.get(n, self.draw[n]) for n in ordered) + ''.join(self._edge(e, self.accent, True) for e in edges)
+                + f'<text x="{self.X0 + self.W / 2}" y="{self.Y0 + self.H + 24}" font-size="16" font-weight="600" text-anchor="middle" fill="{self.ink}">{html.escape(caption)}</text>')
+
+    def save_animated(self, path, title, frames, seconds=4.0, stills=None):
+        """An animated copy: the whole diagram first, then one frame per entry of frames, looping.
+        frames: [(caption, [node ids to keep lit], [edge ids to highlight])]. In a frame everything else is dimmed.
+        A group named in a frame keeps its border and label but shows the dimmed things inside it.
+        Also writes <path>-frames.png: every frame side by side in one picture, to look at once.
+        stills: optional path prefix; also writes prefix-1.svg, prefix-2.svg ... (one static SVG per frame)."""
+        N = len(frames) + 1; T = N * seconds; f = 0.35 / T; H = self.H + 44
+        def anim(i):
+            a, b = i / N, (i + 1) / N
+            if i == 0: return f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;{b - f:.4f};{b:.4f};{1 - f:.4f};1" dur="{T}s" repeatCount="indefinite"/>'
+            if i == N - 1: return f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;{a:.4f};{a + f:.4f};{1 - f:.4f};1" dur="{T}s" repeatCount="indefinite"/>'
+            return f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;{a:.4f};{a + f:.4f};{b - f:.4f};{b:.4f};1" dur="{T}s" repeatCount="indefinite"/>'
+        cap0 = f'<text x="{self.X0 + self.W / 2}" y="{self.Y0 + self.H + 24}" font-size="16" font-weight="600" text-anchor="middle" fill="{self.ink}">{html.escape(title)}</text>'
+        o = [self._open(H, ", animated")]; sheet = []
+        o.append(f'<g>{self._body()}<animate attributeName="opacity" values="1;1;0.16;0.16;1" keyTimes="0;{1 / N - f:.4f};{1 / N:.4f};{1 - f:.4f};1" dur="{T}s" repeatCount="indefinite"/></g>')
+        o.append(f'<g>{cap0}{anim(0)}</g>')
+        for i, (cap, nodes, edges) in enumerate(frames, 1):
+            g = self._frame(nodes, edges, cap)
+            o.append(f'<g opacity="0">{g}{anim(i)}</g>')
+            still = self._open(H) + f'<g opacity="0.16">{self._body()}</g>' + g.replace("<animate", "<!-- ").replace('repeatCount="indefinite"/>', "-->") + '</svg>'
+            sheet.append(still)
+            if stills: open(f"{stills}-{i}.svg", "w").write(still)
+            if text_width(cap, 16, True) > self.W - 20:
+                print(f"  - caption of frame {i} is wider than the canvas: shorten it", file=sys.stderr)
+        o.append('</svg>')
+        open(path, "w").write(''.join(o))
+        cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = path[:-4] + "-frames.svg"
+        cells = ''.join(s.replace("<svg ", f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" width="{self.W}" height="{H}" ', 1) for i, s in enumerate(sheet))
+        open(sp, "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
+        shot = self._png(sp, 1900); os.remove(sp) if shot else None
+        print(f"{path}: {len(frames)} frames, {T:.0f}s loop" + (f"\n  look at {shot} (all frames)" if shot else ""), file=sys.stderr)
