@@ -425,15 +425,17 @@ class Diagram:
         for i, (e1, a, b) in enumerate(segs):
             for e2, c, d in segs[i + 1:]:
                 if e1 == e2: continue
-                for k in (0, 1):                             # both vertical (k=0) or both horizontal (k=1), on one line
-                    if abs(a[k] - b[k]) < 0.5 and abs(c[k] - d[k]) < 0.5 and abs(a[k] - c[k]) < 4:
-                        lo = max(min(a[1 - k], b[1 - k]), min(c[1 - k], d[1 - k])); hi = min(max(a[1 - k], b[1 - k]), max(c[1 - k], d[1 - k]))
-                        if hi - lo > 4: P.append(f"edges {e1} and {e2} are drawn on top of each other: give two arrows between the same boxes shift=-10 and shift=10, or move a box")
-                h, v = ((a, b), (c, d)) if abs(a[1] - b[1]) < 0.5 else ((c, d), (a, b))
+                h, v =((a, b), (c, d)) if abs(a[1] - b[1]) < 0.5 else ((c, d), (a, b))
                 if abs(h[0][1] - h[1][1]) < 0.5 and abs(v[0][0] - v[1][0]) < 0.5:
                     hx0, hx1 = sorted((h[0][0], h[1][0])); vy0, vy1 = sorted((v[0][1], v[1][1]))
                     if hx0 + 1 < v[0][0] < hx1 - 1 and vy0 + 1 < h[0][1] < vy1 - 1:
                         P.append(f"edges {e1} and {e2} cross at ({v[0][0]:.0f},{h[0][1]:.0f})")
+        for k in (0, 1):                                     # two vertical (k=0) or two horizontal (k=1) segments on one line, sorted so only near ones meet
+            on = sorted((a[k], min(a[1 - k], b[1 - k]), max(a[1 - k], b[1 - k]), e) for e, a, b in segs if abs(a[k] - b[k]) < 0.5)
+            for i, (p, lo, hi, e1) in enumerate(on):
+                for q, lo2, hi2, e2 in on[i + 1:]:
+                    if q - p >= 4: break
+                    if e1 != e2 and min(hi, hi2) - max(lo, lo2) > 4: P.append(f"edges {e1} and {e2} are drawn on top of each other: give two arrows between the same boxes shift=-10 and shift=10, or move a box")
         for i, (owner, x0, y0, x1, y1) in enumerate(self.labels):
             if x0 < self.X0 + 2 or y0 < self.Y0 + 2 or x1 > self.X0 + self.W - 2 or y1 > self.Y0 + self.H - 2:
                 P.append(f"label of {owner} leaves the canvas (x {x0:.0f}..{x1:.0f}, y {y0:.0f}..{y1:.0f})")
