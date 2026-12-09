@@ -75,6 +75,16 @@ one step at a time with a caption. It is a plain SVG file, so it plays anywhere 
 
 <img src="docs/architecture-animated.svg" width="520" alt="Animated walkthrough">
 
+### One file per diagram
+
+The SVG carries its own source. The spec is stored inside the file, so there is nothing else to keep:
+give the SVG back and it can be edited and redrawn.
+
+```bash
+python3 scripts/arko.py --spec diagram.svg > spec.txt   # get the spec out, edit it
+python3 scripts/arko.py spec.txt                        # draw again; the spec goes back into the SVG
+```
+
 ### Four styles at no extra cost
 
 `aurora` is the default. Ask for `aurora-dark`, `classic` or `dark` by name. A style is one line of the spec:
@@ -103,6 +113,9 @@ link b api db "reads"
 ```bash
 python3 scripts/arko.py spec.txt
 ```
+
+This writes `spec.svg` with the spec inside it and removes `spec.txt` once the check is clean
+(`--keep` leaves it).
 
 The format is described in [SKILL.md](SKILL.md). The specs in `examples/` produce every picture on this
 page (`examples/build.sh`).

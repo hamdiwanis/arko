@@ -486,7 +486,7 @@ class Diagram:
         return (''.join(self.groupdraw.get(n, self.draw[n]) for n in ordered) + ''.join(self._edge(e, self.accent, True) for e in edges)
                 + f'<text x="{self.X0 + self.W / 2}" y="{self.Y0 + self.H + 24}" font-size="16" font-weight="600" text-anchor="middle" fill="{self.ink}">{html.escape(caption)}</text>')
 
-    def save_animated(self, path, title, frames, seconds=4.0, stills=None, png=True):
+    def save_animated(self, path, title, frames, seconds=4.0, stills=None, png=True, sheet_dir=None):
         """An animated copy: the whole diagram first, then one frame per entry of frames, looping.
         frames: [(caption, [node ids to keep lit], [edge ids to highlight])]. In a frame everything else is dimmed.
         A group named in a frame keeps its border and label but shows the dimmed things inside it.
@@ -512,7 +512,7 @@ class Diagram:
                 print(f"  - caption of frame {i} is wider than the canvas: shorten it", file=sys.stderr)
         o.append('</svg>')
         open(path, "w").write(''.join(o))
-        cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = path[:-4] + "-frames.svg"
+        cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = (os.path.join(sheet_dir, os.path.basename(path)[:-4]) if sheet_dir else path[:-4]) + "-frames.svg"
         cells = ''.join(s.replace("<svg ", f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" width="{self.W}" height="{H}" ', 1) for i, s in enumerate(sheet))
         open(sp, "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
         shot = self._png(sp, 1900) if png else None; os.remove(sp) if shot or not png else None
