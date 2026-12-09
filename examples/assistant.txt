@@ -1,0 +1,38 @@
+label "Support assistant: customers chat through an API gateway with a conversation service that asks Claude and runs tools against PostgreSQL; a worker takes summary jobs from Redis and emails them, and support staff can take over a chat"
+out ../docs/assistant.svg
+
+node web screen "Web chat" "customers"
+node mobile screen "Mobile app" "customers"
+node console screen "Agent console" "support staff"
+node gw "API gateway" "sign-in, rate limits"
+node redis store logo=redis "Redis" "summary jobs"
+node chat "Conversation service" "streams each reply"
+node tools "Tool runner" "orders, refunds, search"
+node worker "Worker" "writes summaries"
+node pg store logo=postgresql "PostgreSQL" "orders, help articles"
+node mail external "Email provider" "chat summaries"
+node claude external logo=claude "Claude" "Messages API"
+
+grid gap_x="jobs","tool calls" gap_y=76,-,-,-
+  web     mobile  console
+  gw      gw      gw
+  redis   chat    tools
+  worker  -       pg
+  mail    claude  -
+group cloud service "Our cloud" gw redis chat tools worker pg
+  group assistant service "Assistant" chat tools
+
+link web_gw    web     gw      "chat"
+link mob_gw    mobile  gw      "chat"
+link take      console gw      "takes over" shift=-10
+link handoff   gw      console "hand-offs" shift=10 dashed
+link msgs      gw      chat    "messages"
+link queue     chat    redis   "jobs"
+link calls     chat    tools   "tool calls"
+link data      assistant pg    "reads, writes"
+link prompt    chat    claude  "prompt" shift=-10
+link reply     claude  chat    "streamed reply" shift=10 dashed
+link jobs      redis   worker  "jobs"
+link send      worker  mail    "summaries"
+
+legend screen="client" service="our code" store="data store" external="outside service" line="reply, hand-off",dashed
