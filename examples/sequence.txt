@@ -1,0 +1,24 @@
+label "Checking out with a saved card: the shop API reserves the items, charges the card, then confirms or releases the reservation"
+out ../docs/sequence.svg
+
+seq
+  actor b screen "Browser"
+  actor api "Shop API"
+  actor inv "Inventory service"
+  actor pay external "Payment provider"
+  msg b api "order"
+  msg api inv "reserve items"
+  msg inv api "reserved 10 min" dashed
+  msg api pay "charge saved card"
+  frame "charge succeeds"
+    msg pay api "charge id" dashed
+    msg api inv "confirm reservation"
+    msg api b "order confirmation" dashed
+  end
+  frame "charge declined"
+    msg pay api "decline reason" dashed
+    msg api inv "release reservation"
+    msg api b "decline" dashed
+  end
+
+legend screen="client" service="our service" external="third party" line="request" line="answer",dashed

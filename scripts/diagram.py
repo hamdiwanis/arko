@@ -240,7 +240,7 @@ class Diagram:
         def walk(ss, cur):
             for st in ss:
                 if isinstance(st[1], list):
-                    top = cur + 6; cur = walk(st[1], top + 22) + 10; frames.append((st[0], top, cur - top)); cur += 8
+                    top = cur + 14; cur = walk(st[1], top + 22) + 10; frames.append((st[0], top, cur - top)); cur += 8
                 else: cur += step; plan.append((st, cur))
             return cur
         end = walk(steps, y + ah + 8) + 24
@@ -414,11 +414,11 @@ class Diagram:
         ox0, ox1 = max(ax, bx), min(ax + aw, bx + bw); oy0, oy1 = max(ay, by), min(ay + ah, by + bh)
         lines = (label if isinstance(label, list) else [label]) if label else []
         up = self.label_gap[0] + 6.5 * len(lines); side = self.label_gap[1]
-        if ox1 - ox0 >= 16 and (by >= ay + ah or by + bh <= ay):      # stacked: straight vertical
+        if ox1 - ox0 >= min(16, aw, bw) and (by >= ay + ah or by + bh <= ay):      # stacked: straight vertical
             x = (ox0 + ox1) / 2 + shift
             pts = [(x, ay + ah), (x, by)] if by >= ay + ah else [(x, ay), (x, by + bh)]
             lat, lanchor = ((x - side, (pts[0][1] + pts[1][1]) / 2), "end") if shift < 0 else ((x + side, (pts[0][1] + pts[1][1]) / 2), "start")
-        elif oy1 - oy0 >= 12 and (bx >= ax + aw or bx + bw <= ax):    # side by side: straight horizontal
+        elif oy1 - oy0 >= min(12, ah, bh) and (bx >= ax + aw or bx + bw <= ax):    # side by side: straight horizontal
             y = (oy0 + oy1) / 2 + shift
             pts = [(ax + aw, y), (bx, y)] if bx >= ax + aw else [(ax, y), (bx + bw, y)]
             lat, lanchor = ((pts[0][0] + pts[1][0]) / 2, (y + up) if shift > 0 else (y - up)), "middle"
@@ -486,7 +486,7 @@ class Diagram:
         return (''.join(self.groupdraw.get(n, self.draw[n]) for n in ordered) + ''.join(self._edge(e, self.accent, True) for e in edges)
                 + f'<text x="{self.X0 + self.W / 2}" y="{self.Y0 + self.H + 24}" font-size="16" font-weight="600" text-anchor="middle" fill="{self.ink}">{html.escape(caption)}</text>')
 
-    def save_animated(self, path, title, frames, seconds=4.0, stills=None):
+    def save_animated(self, path, title, frames, seconds=4.0, stills=None, png=True):
         """An animated copy: the whole diagram first, then one frame per entry of frames, looping.
         frames: [(caption, [node ids to keep lit], [edge ids to highlight])]. In a frame everything else is dimmed.
         A group named in a frame keeps its border and label but shows the dimmed things inside it.
@@ -515,5 +515,5 @@ class Diagram:
         cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = path[:-4] + "-frames.svg"
         cells = ''.join(s.replace("<svg ", f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" width="{self.W}" height="{H}" ', 1) for i, s in enumerate(sheet))
         open(sp, "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
-        shot = self._png(sp, 1900); os.remove(sp) if shot else None
+        shot = self._png(sp, 1900) if png else None; os.remove(sp) if shot or not png else None
         print(f"{path}: {len(frames)} frames, {T:.0f}s loop" + (f"\n  look at {shot} (all frames)" if shot else ""), file=sys.stderr)

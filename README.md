@@ -5,7 +5,7 @@ catches crossings and overflow before you see them, and the result fits a docume
 
 ![The same diagram in four styles](docs/styles.png)
 
-No layout engine and no dependencies: one Python file writes the SVG, and Claude decides where things go.
+No layout engine and no dependencies: Claude writes a short spec, one Python script draws it.
 
 ## Install
 
@@ -26,13 +26,21 @@ a small grid. The script sizes every box to its text, sizes every gap to the lab
 draws each arrow by the simplest route. No pixel arithmetic, so a diagram usually comes out right on the
 first run, at 900px wide or less.
 
-```python
-d.grid([["web",    "mobile"],
-        ["api",    "api"],        # the same id in two cells spans them
-        ["redis",  "pg"],
-        ["worker", "worker"],
-        ["notify", "maps"]],
-       groups=[("cluster", "Cluster", ["api", "redis", "pg", "worker"], "service")])
+```
+node web screen "Web app" "customer, in the browser"
+node api "API service" "one or more instances"
+node redis store logo=redis "Redis" "queue and channel"
+...
+grid gap_x=60
+  web    mobile
+  api    api          # the same id in two cells spans them
+  redis  pg
+  worker worker
+  notify maps
+group cluster service "Cluster" api redis pg worker
+
+link web_rest web api "REST" shift=-10
+link web_ws   api web "live positions" shift=10
 ```
 
 <img src="docs/architecture-aurora.svg" width="520" alt="Architecture diagram">
@@ -56,7 +64,7 @@ nothing, overlapping labels, needless bends and detours, and a canvas that is to
 
 ![State machine](docs/states.svg)
 
-A sequence diagram is one call: the actors, then the messages in order.
+A sequence diagram is the actors, then the messages in order.
 
 <img src="docs/sequence.svg" width="680" alt="Sequence diagram">
 
@@ -69,33 +77,35 @@ one step at a time with a caption. It is a plain SVG file, so it plays anywhere 
 
 ### Four styles at no extra cost
 
-`aurora` is the default. Ask for `aurora-dark`, `classic` or `dark` by name. A style is one argument:
-the guide Claude reads is the same 78 lines whichever you use, and it never has to open the style files.
+`aurora` is the default. Ask for `aurora-dark`, `classic` or `dark` by name. A style is one line of the spec:
+the guide Claude reads is the same single page whichever you use, and it never opens the style files.
 
 ### Technology logos, only where they are true
 
 A node that *is* PostgreSQL or Redis can carry its logo. Your own services never get one. Four logos are
 bundled; others are fetched from [Simple Icons](https://simpleicons.org) when a diagram needs them.
 
-## Using the script directly
+## Using it without Claude
 
-The skill is a thin guide around `scripts/diagram.py`, which you can use without Claude:
+Write a spec and run it:
 
-```python
-import sys; sys.path.insert(0, "scripts")
-from diagram import Diagram
-
-d = Diagram(label="A client calls an API that reads a database")
-d.node("app", ["Web app"], kind="screen")
-d.node("api", ["API", "REST"])
-d.node("db", ["PostgreSQL"], shape="store", logo="postgresql")
-d.grid([["app", "api", "db"]], gap_x=["calls", "reads"])
-d.link("a", "app", "api", "calls")
-d.link("b", "api", "db", "reads")
-d.fit(); d.save("out.svg")
+```
+label "A client calls an API that reads a database"
+node app screen "Web app"
+node api "API" "REST"
+node db store logo=postgresql "PostgreSQL"
+grid gap_x="calls","reads"
+  app api db
+link a app api "calls"
+link b api db "reads"
 ```
 
-The scripts in `examples/` produce every picture on this page.
+```bash
+python3 scripts/arko.py spec.txt
+```
+
+The format is described in [SKILL.md](SKILL.md). The specs in `examples/` produce every picture on this
+page (`examples/build.sh`).
 
 ## Licence
 

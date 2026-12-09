@@ -89,7 +89,7 @@ class Style(Diagram):
         lab = f'<text x="{x + 14}" y="{y + 20}" font-size="10.5" font-weight="700" letter-spacing="0.9" fill="{col}">{html.escape(label.upper())}</text>'
         self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{self.panel}" stroke="{self.panel_c}" stroke-width="1"/>' + lab
         self.groupdraw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="none" stroke="#94A3B8" stroke-width="1.2"/>' + lab
-        self.labels.append((id, x + 14, y + 9, x + 14 + len(label) * 7.6, y + 26))
+        self.labels.append((id, x + 8, y + 9, x + 22 + len(label) * 7.6, y + 26))      # a little wider, so an arrow brushing the title is reported
         self.grp[id] = (x, y, w, h); self.order.append(("n", id))
 
     def frame(self, id, x, y, w, h, label):

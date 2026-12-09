@@ -1,0 +1,40 @@
+label "Parcel tracker: two client apps talk to the API service, which uses PostgreSQL and Redis; a worker takes jobs from Redis and calls two outside providers"
+out ../docs/architecture-aurora.svg
+
+node web screen "Web app" "customer, in the browser"
+node mobile screen "Mobile app" "courier"
+node api "API service" "one or more instances"
+node redis store logo=redis "Redis" "queue and channel"
+node pg store logo=postgresql "PostgreSQL" "parcels and routes"
+node worker "Worker" "does the slow work"
+node notify external "Notification provider" "texts and emails"
+node maps external "Maps provider" "arrival time"
+
+grid gap_x=60
+  web    mobile
+  api    api
+  redis  pg
+  worker worker
+  notify maps
+group cluster service "Cluster" api redis pg worker
+
+link web_rest  web    api    "REST" shift=-10
+link web_ws    api    web    "live positions" shift=10
+link mob_rest  mobile api    "its position"
+link enqueue   api    redis  "job" shift=-12
+link subscribe redis  api    "positions" shift=12
+link api_pg    api    pg     "reads, writes"
+link jobs      redis  worker "jobs"
+link eta_write worker pg     "arrival time"
+link send      worker notify "texts, emails"
+link eta       worker maps   "asks arrival time"
+
+legend screen="client app" service="our code" store="data store" external="outside provider"
+
+animate ../docs/architecture-animated.svg "How a parcel update travels"
+  frame "1 · The courier's app posts its position" nodes=mobile,api edges=mob_rest
+  frame "2 · The API pushes it to open browsers" nodes=api,redis,web edges=subscribe,web_ws
+  frame "3 · A state change is saved and queued as a job" nodes=api,pg,redis edges=api_pg,enqueue
+  frame "4 · The worker takes the job" nodes=redis,worker edges=jobs
+  frame "5 · It asks for the arrival time and saves it" nodes=worker,maps,pg edges=eta,eta_write
+  frame "6 · It tells the customer" nodes=worker,notify edges=send
