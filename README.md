@@ -14,7 +14,7 @@ git clone https://github.com/hamdiwanis/arko ~/.claude/skills/arko
 ```
 
 Then ask Claude for a diagram: "draw the architecture of this service as an SVG", "an animated walkthrough
-of the checkout flow", "the order state machine, aurora style". Python 3 is all it needs. To let Claude
+of the checkout flow", "the order state machine, in the dark style". Python 3 is all it needs. To let Claude
 look at its own drawing it uses `rsvg-convert` or any Chrome on the machine, whichever it finds.
 
 ## What it does
@@ -70,7 +70,7 @@ one step at a time with a caption. It is a plain SVG file, so it plays anywhere 
 ### Four styles at no extra cost
 
 `aurora` is the default. Ask for `aurora-dark`, `classic` or `dark` by name. A style is one argument:
-the guide Claude reads is the same 76 lines whichever you use, and it never has to open the style files.
+the guide Claude reads is the same 78 lines whichever you use, and it never has to open the style files.
 
 ### Technology logos, only where they are true
 
