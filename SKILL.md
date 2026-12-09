@@ -68,17 +68,15 @@ animate out-animated.svg "Title"                       # only when wanted, see b
 - **Gaps**: a value is the longest arrow label crossing that gap, in quotes, or a number of pixels, or
   `-` for the default (40 across, 44 down, which holds a vertical arrow with its label beside it).
 - **Link options**: `shift=-10` and `shift=10` for two arrows between the same pair (merge a third into
-  one of them); `dashed` for a
-  return or optional path; `thick` for the one arrow that creates something; `via=v` leaves vertically
-  then turns once, `via=h` the reverse; `at=X,Y anchor=start|middle|end` moves a label (last resort).
-  An end may be a group id, meaning the whole group.
+  one of them); `dashed` for a return or optional path; `thick` for the one arrow that creates something;
+  `line` for no direction (no head); `via=v` leaves vertically then turns once, `via=h` the reverse;
+  `at=X,Y anchor=start|middle|end` moves a label (last resort). An end may be a group id: the whole group.
 - **Two sources into one target**: put the target under or beside one source; the other arrives with `via=`.
 - **Spanning**: a box stretches over its cells, across or down; a pill stays its size.
 - **State machines**: `neutral` an ordinary state, `held` waiting or paused, `good` the successful end,
   `bad` an end without success. Show final states by colour and legend; one `end` marker is enough.
 - **Sequences**: the only layout choice is the order of the actors: put those that talk most side by side.
-  Each gap between lifelines is as wide as the labels that cross it, so a long message between neighbours
-  widens one gap, not the whole picture.
+  A long label widens only the gaps it crosses.
 
 ## Rules that keep it clean
 

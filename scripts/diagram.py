@@ -61,6 +61,12 @@ def text_width(t, size=12, bold=False, italic=False):
     return sum(_WIDTH[c][k] if c in _WIDTH else (100 if ord(c) > 0x2E7F else 62) for c in t) * size / 100 * 1.03
 
 
+def mix(a, b, t):
+    """The colour a with t of b laid over it: #RRGGBB."""
+    a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
 def styles():
     """Names of the styles: classic is in this file, every other one is scripts/style_<name>.py."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -192,13 +198,15 @@ class Diagram:
         self.order.append(("n", id))
 
     def frame(self, id, x, y, w, h, label):
-        """A labelled frame around messages of a sequence diagram (alt, else, loop). Declare frames before lifelines."""
-        tw = text_width(label, 11, True) + 16
-        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{self.group_fill}" stroke="{self.group_stroke}"/>'
-                         f'<rect x="{x}" y="{y}" width="{tw:.0f}" height="20" fill="{self.group_stroke}" fill-opacity="0.12"/>'
-                         f'<text x="{x + 8}" y="{y + 14}" font-size="11" font-weight="600" fill="{self.ink}">{html.escape(label)}</text>')
+        """A labelled frame around messages of a sequence diagram (alt, else, loop). Declare frames before lifelines.
+        Its title chip is the separate drawing id + "/title", so sequence() can paint it over the lifelines."""
+        tw = text_width(label, 11, True) + 16; chip = mix(self.group_fill, self.group_stroke, 0.12)       # opaque, so a lifeline under it is hidden
+        self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{self.group_fill}" stroke="{self.group_stroke}"/>'
+        self.draw[id + "/title"] = (f'<path d="M{x},{y + 20} V{y + 8} A8,8 0 0 1 {x + 8},{y} H{x + tw:.0f} V{y + 20} Z" fill="{chip}"/>'
+                                    f'<path d="M{x},{y + 20} V{y + 8} A8,8 0 0 1 {x + 8},{y} H{x + tw:.0f}" fill="none" stroke="{self.group_stroke}"/>'
+                                    f'<text x="{x + 8}" y="{y + 14}" font-size="11" font-weight="600" fill="{self.ink}">{html.escape(label)}</text>')
         self.labels.append((id, x, y, x + tw, y + 20))
-        self.grp[id] = (x, y, w, h); self.order.append(("n", id))
+        self.grp[id] = (x, y, w, h); self.order += [("n", id), ("n", id + "/title")]
 
     def note(self, x, y, lines, anchor="start", size=11):
         """Free text, for a footnote. Prefer the caption outside the SVG for sentences."""
@@ -271,51 +279,72 @@ class Diagram:
             else: self.box(i, bx, by, bw, bh, lines, kind=kind, logo=logo)
 
     def sequence(self, actors, steps, x=20, y=20):
-        """A whole sequence diagram. actors: (id, lines, kind). steps: (from, to, "label") for a request,
-        (from, to, "label", True) for a dashed answer, or ("frame title", [steps]) for a boxed part."""
+        """A whole sequence diagram. actors: (id, lines, kind[, logo]). steps: (from, to, "label") for a request,
+        (from, to, "label", True) for a dashed answer, or ("frame title", [steps]) for a boxed part.
+        A label wraps onto two lines when it widens a gap of a picture wider than about 900px, or when it would
+        cover a lifeline it passes over on one line but fits in one gap on two."""
         flat = lambda ss: [s for st in ss for s in (flat(st[1]) if isinstance(st[1], list) else [st])]
         ids = [a[0] for a in actors]; pos = {i: n for n, i in enumerate(ids)}; logo = lambda a: a[3] if len(a) > 3 else None
         sizes = [self.size(a[1], logo(a)) for a in actors]; ws = [max(s[0], 96) for s in sizes]; ah = max(s[1] for s in sizes)
-        LOOP, pad = 26, 40 + 2 * self.label_pad
-        gaps = [(ws[n] + ws[n + 1]) / 2 + 24 for n in range(len(ids) - 1)]
-        spans, loop_w = [], {}                                 # (first gap, last gap + 1, px the span needs)
-        for s in flat(steps):
-            a, b = pos[s[0]], pos[s[1]]; w = text_width(s[2], 11, italic=True) if s[2] else 0
-            if a != b: spans.append((min(a, b), max(a, b), w + pad))
-            else:
-                loop_w[a] = max(loop_w.get(a, 0), w)
-                if a < len(ids) - 1: spans.append((a, a + 1, LOOP + 8 + w + 2 * self.label_pad + 24))   # its label sits right of the loop
-        for lo, hi, need in sorted(spans, key=lambda s: s[1] - s[0]):                 # widen only the gaps a label crosses
-            short = need - sum(gaps[lo:hi])
-            if short > 0:
-                for g in range(lo, hi): gaps[g] += short / (hi - lo)
+        LOOP, pad, lp, one = 26, 40 + 2 * self.label_pad, 2 * self.label_pad, len(ids) == 1
+        msgs = flat(steps); base = [(ws[n] + ws[n + 1]) / 2 + 24 for n in range(len(ids) - 1)]
+        tw = lambda ls: max(text_width(t, 11, italic=True) for t in ls)
+        def span(s, ls):                                       # (first gap, last gap + 1, px it needs), or None
+            a, b = pos[s[0]], pos[s[1]]; w = tw(ls) if s[2] else 0
+            if a != b: return min(a, b), max(a, b), w + pad
+            if a < len(ids) - 1: return a, a + 1, LOOP + 8 + w + lp + 24     # a loop's label sits right of the loop,
+            if a > 0: return a - 1, a, w + 8 + lp + 24                       # or left of the last actor's lifeline
+        def layout(lines):                                     # widen only the gaps a label crosses
+            gaps = list(base)
+            for lo, hi, need in sorted(filter(None, map(span, msgs, lines)), key=lambda s: s[1] - s[0]):
+                short = need - sum(gaps[lo:hi])
+                if short > 0:
+                    for g in range(lo, hi): gaps[g] += short / (hi - lo)
+            return gaps
+        def wrap(t):                                           # two lines, broken at the space nearest the middle
+            i = min((i for i, c in enumerate(t) if c == " "), key=lambda i: abs(i - len(t) / 2)); return [t[:i], t[i + 1:]]
+        lines = [[s[2]] for s in msgs]; gaps = layout(lines); wide = sum(gaps) + (ws[0] + ws[-1]) / 2 > 860
+        for k, s in enumerate(msgs):                           # wrap what widens a gap of a wide picture, and what would cover a lifeline on one line but not on two
+            sp = span(s, lines[k])
+            if not sp or " " not in s[2]: continue
+            lo, hi, need = sp; two = wrap(s[2])
+            if (wide and need > sum(base[lo:hi])) or (hi - lo > 1 and max(gaps[lo:hi]) < tw(lines[k]) + pad and max(base[lo:hi]) >= tw(two) + pad): lines[k] = two
+        if any(len(l) > 1 for l in lines): gaps = layout(lines)
         cx = {ids[0]: x + ws[0] / 2}
         for n in range(1, len(ids)): cx[ids[n]] = cx[ids[n - 1]] + gaps[n - 1]
-        step = 32 + self.label_pad; plan = []; frames = []
+        step = 32 + self.label_pad; plan = []; frames = []; nl = iter(len(l) for l in lines)
         def walk(ss, cur, depth):
             for st in ss:
                 if isinstance(st[1], list):
                     k = len(frames); frames.append(None); top = cur + 14
                     cur = walk(st[1], top + 22, depth + 1) + 10; frames[k] = (st[0], top, cur - top, depth); cur += 8      # outer frames first, so they are painted under inner ones
-                elif st[0] == st[1]: cur += step; plan.append((st, cur)); cur += 18
-                else: cur += step; plan.append((st, cur))
+                else:
+                    cur += step + 13 * (next(nl) - 1); plan.append((st, cur)); cur += 18 if st[0] == st[1] else 0
             return cur
         end = walk(steps, y + ah + 8, 0) + 24
-        inset = 12
-        left = min([x - 12] + [x + ws[0] / 2 - text_width(f[0], 11, True) - 48 - f[3] * inset for f in frames])     # the title chip stays clear of the first lifeline
-        last = ids[-1]; right = max(cx[last] + ws[-1] / 2, cx[last] + LOOP + 12 + loop_w.get(len(ids) - 1, -LOOP - 12) + 2 * self.label_pad) + 12
+        inset, deep = 12, max([f[3] for f in frames] or [0])
+        loop_w = max([tw(l) for s, l in zip(msgs, lines) if s[0] == s[1] and s[2]] or [0]) if one else 0
+        left = x - 12 - deep * inset                           # title chips are painted over the lifelines, so they need no room of their own
+        last = ids[-1]; right = max(cx[last] + ws[-1] / 2, cx[last] + LOOP + 20 + loop_w + lp if loop_w else 0) + 12 + deep * inset
         for n, (title, top, h, depth) in enumerate(frames):
             self.frame(f"frame{n}", left + depth * inset, top, right - left - 2 * depth * inset, h, title)
         for i in ids: self.lifeline("life_" + i, cx[i], y + ah, end)
+        chips = [("n", f"frame{n}/title") for n in range(len(frames))]
+        self.order = [o for o in self.order if o not in chips] + chips
         for n, a in enumerate(actors): self.box(a[0], cx[a[0]] - ws[n] / 2, y, ws[n], ah, a[1], kind=a[2] if len(a) > 2 else "service", logo=logo(a))
         for n, (st, yy) in enumerate(plan):
-            a, b = cx[st[0]], cx[st[1]]; dashed = len(st) > 3 and st[3]
+            a, b = cx[st[0]], cx[st[1]]; dashed = len(st) > 3 and st[3]; ls = lines[n]; label = (ls if len(ls) > 1 else ls[0]) if st[2] else None
             if a == b:
-                self.edge(f"m{n + 1}", [(a, yy), (a + LOOP, yy), (a + LOOP, yy + 18), (a, yy + 18)], st[2] or None,
-                          at=(a + LOOP + 8 + self.label_pad, yy + 9), anchor="start", dashed=dashed)
+                left_of = pos[st[0]] == len(ids) - 1 and not one
+                self.edge(f"m{n + 1}", [(a, yy), (a + LOOP, yy), (a + LOOP, yy + 18), (a, yy + 18)], label,
+                          at=(a - 8 - self.label_pad if left_of else a + LOOP + 8 + self.label_pad, yy + 9), anchor="end" if left_of else "start", dashed=dashed)
                 self.edges[f"m{n + 1}"]["loop"] = True
             else:
-                self.edge(f"m{n + 1}", [(a, yy), (b, yy)], st[2], at=((a + b) / 2, yy - self.label_gap[0] - 3), anchor="middle", dashed=dashed)
+                lo, hi = sorted((pos[st[0]], pos[st[1]])); mid = (a + b) / 2; gm = lambda g: (cx[ids[g]] + cx[ids[g + 1]]) / 2
+                fits = [g for g in range(lo, hi) if gaps[g] >= tw(ls) + pad] if hi - lo > 1 and st[2] else []
+                if fits:                                       # one gap holds it, so it covers no lifeline: the widest, then the sender's side
+                    mid = gm(min(fits, key=lambda g: (round(abs(gm(g) - mid)), abs(gm(g) - a))))
+                self.edge(f"m{n + 1}", [(a, yy), (b, yy)], label, at=(mid, yy - self.label_gap[0] - 3 - 6.5 * (len(ls) - 1)), anchor="middle", dashed=dashed)
 
     def _kind(self, id, kind):
         self.kinds = getattr(self, "kinds", {}); self.kinds[id] = kind
@@ -327,7 +356,7 @@ class Diagram:
         return {"t": (x + w * t, y), "b": (x + w * t, y + h), "l": (x, y + h * t), "r": (x + w, y + h * t)}[side]
 
     # ---------- edges ----------
-    def edge(self, id, pts, label=None, at=None, anchor=None, dashed=False, thick=False, color=None):
+    def edge(self, id, pts, label=None, at=None, anchor=None, dashed=False, thick=False, color=None, head=True):
         """An arrow along pts (list of (x, y), horizontal and vertical segments), head at the last point.
         label: string or list of lines. Left alone it sits centred above the longest horizontal segment (or
         beside the longest vertical one); at=(x, y) is the centre of its first line, anchor start|middle|end."""
@@ -337,7 +366,7 @@ class Diagram:
             if abs(x2 - x1) >= abs(y2 - y1): at, anchor = ((x1 + x2) / 2, y1 - self.label_gap[0] - 6.5 * n), anchor or "middle"
             else: at, anchor = (x1 + self.label_gap[1], (y1 + y2) / 2), anchor or "start"
         anchor = anchor or "start"
-        self.edges[id] = dict(pts=[(float(a), float(b)) for a, b in pts], label=label, at=at, anchor=anchor, dashed=dashed, thick=thick, color=color or self.line)
+        self.edges[id] = dict(pts=[(float(a), float(b)) for a, b in pts], label=label, at=at, anchor=anchor, dashed=dashed, thick=thick, color=color or self.line, head=head)
         self.order.append(("e", id))
         if label:
             lines = label if isinstance(label, list) else [label]
@@ -346,7 +375,7 @@ class Diagram:
     def _edge(self, id, color=None, flow=False):
         e = self.edges[id]; pts = e["pts"]; color = color or e["color"]
         (xa, ya), (xb, yb) = pts[-2], pts[-1]
-        ang = math.atan2(yb - ya, xb - xa); L, Wd = 9, 4.2
+        ang = math.atan2(yb - ya, xb - xa); L, Wd = (9, 4.2) if e.get("head", True) else (0, 0)
         bx, by = xb - L * math.cos(ang), yb - L * math.sin(ang)
         p1 = (bx - Wd * math.sin(ang), by + Wd * math.cos(ang)); p2 = (bx + Wd * math.sin(ang), by - Wd * math.cos(ang))
         body = pts[:-1] + [(bx, by)]
@@ -362,14 +391,19 @@ class Diagram:
         sw = 3 if e["thick"] else (2.4 if flow else 1.5)
         da = ' stroke-dasharray="7 5"' if flow else (' stroke-dasharray="5 4"' if e["dashed"] else '')
         an = '<animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.9s" repeatCount="indefinite"/>' if flow else ''
-        g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{da}>{an}</path><polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>'
+        g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{da}>{an}</path>'
+        if L: g += f'<polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>'
         if e["label"]:
             lines = e["label"] if isinstance(e["label"], list) else [e["label"]]
             tw = max(text_width(t, 11, italic=True) for t in lines) + 4; th = len(lines) * 13 + 2; ax, ay = e["at"]
             lx = ax - 2 if e["anchor"] == "start" else ax - tw + 2 if e["anchor"] == "end" else ax - tw / 2
-            g += f'<rect x="{lx:.1f}" y="{ay - 7.5:.1f}" width="{tw:.1f}" height="{th}" fill="{self.bg}" fill-opacity="0.85"/>'
+            g += f'<rect x="{lx:.1f}" y="{ay - (len(lines) - 1) * 6.5 - 7.5:.1f}" width="{tw:.1f}" height="{th}" fill="{self._under(lx + tw / 2, ay)}" fill-opacity="0.85"/>'
             g += self._text(ax, ay, lines, size=11, anchor=e["anchor"], muted=True, lh=13)
         return g
+
+    def _under(self, x, y):
+        """The fill a label box at (x, y) takes: a group's or frame's panel when it sits on one, so it does not show as a darker patch."""
+        return self.group_fill if any(r[0] < x < r[0] + r[2] and r[1] < y < r[1] + r[3] for r in self.grp.values()) else self.bg
 
     # ---------- legend ----------
     def legend(self, x=None, y=None, kinds=(), lines=()):
@@ -444,6 +478,9 @@ class Diagram:
                     if x0 < r[0] + r[2] and x1 > r[0] and y0 < r[1] + r[3] and y1 > r[1]: P.append(f"label of {owner} overlaps {n}")
                 for e, a, b in segs:
                     if seg_rect(a, b, (x0, y0 + 2, x1 - x0, y1 - y0 - 4)): P.append(f"label of {owner} is crossed by edge {e}")
+                for n, (lx, ly0, ly1) in self.lines_x.items():      # a label hiding a lifeline hides which lanes its arrow skips
+                    if owner.startswith("edge ") and x0 + 2 < lx < x1 - 2 and y0 < ly1 and ly0 < y1:
+                        P.append(f"label of {owner} covers the lifeline of {n[5:]}: put the actors it passes over elsewhere in the order, or shorten the label")
                 for o2, a0, b0, a1, b1 in self.labels[i + 1:]:
                     if o2 != owner and x0 < a1 and x1 > a0 and y0 < b1 and y1 > b0: P.append(f"labels of {owner} and {o2} overlap")
         for n, r in self.rect.items():
@@ -454,10 +491,17 @@ class Diagram:
         for i, (n1, r) in enumerate(R):
             for n2, s in R[i + 1:]:
                 if meet(r, s): P.append(f"{n1} and {n2} overlap")
-        G = [(g, self.grp[g]) for g in self.members if g in self.grp]
+        G = [(g, self.grp[g]) for g in self.members if g in self.grp]; boxes = {}
+        for l in self.labels if G else (): boxes.setdefault(l[0], []).append((l[1], l[2], l[3] - l[1], l[4] - l[2]))
         for i, (g, r) in enumerate(G):                       # a group's panel says what belongs together: it must not take in others
             for n, s in R:
                 if n not in self.members[g] and meet(r, s): P.append(f"{n} is drawn inside group {g} but is not one of its members: add it to the group, or move it out of the group's rows and columns")
+            for e, ed in self.edges.items():                   # an arrow between two members stays inside the panel, label included
+                a, b = ed.get("ends", (None, None))
+                if a in self.members[g] and b in self.members[g]:
+                    if not all(holds(r, (px, py, 0, 0)) for px, py in ed["pts"]) or not all(holds(r, q) for q in boxes.get("edge " + e, ())):
+                        P.append(f"the loop {e} on {a} sticks out of group {g}: give it a side that faces into the group (side=t, b, l or r)" if a == b
+                                 else f"edge {e} between {a} and {b} leaves group {g}: move one of them so the arrow stays inside")
             for g2, s in G[i + 1:]:
                 if all(abs(u - v) < 0.5 for u, v in zip(r, s)): P.append(f"groups {g} and {g2} are drawn in the same place: they have the same members")
                 elif meet(r, s) and not holds(r, s) and not holds(s, r): P.append(f"groups {g} and {g2} overlap: make one group's members part of the other, or move them apart")
@@ -491,15 +535,16 @@ class Diagram:
         return f"{self.W:.0f}x{self.H:.0f}px, {len(self.rect)} nodes, {n} arrows ({straight} straight, {bends} bends in all), boxes cover {100 * area:.0f}%"
 
     # ---------- compact layout helpers ----------
-    def link(self, id, a, b, label=None, shift=0, via=None, at=None, anchor=None, dashed=False, thick=False, color=None, side=None):
+    def link(self, id, a, b, label=None, shift=0, via=None, at=None, anchor=None, dashed=False, thick=False, color=None, side=None, line=False):
         """An arrow from node a to node b by the simplest route, with the label placed beside it.
         Aligned boxes (sharing a stretch of x or of y) get a straight line; others get one bend.
         shift: move a straight line sideways (px) when two arrows share the same pair of boxes; a negative
         shift puts the label above the line, a positive one below.
         via: for a one-bend route, "h" leaves a horizontally and enters b vertically, "v" the reverse.
         side: for a == b, the side the loop leaves from: t (default), b, l or r.
+        line: no arrowhead, for a link without a direction.
         Prefer this to edge(); use edge() only for a route link() cannot make."""
-        if a == b: return self._loop(id, a, label, side or "t", shift, at, anchor, dashed, thick, color)
+        if a == b: return self._loop(id, a, label, side or "t", shift, at, anchor, dashed, thick, color, line)
         ax, ay, aw, ah = self.rect.get(a) or self.grp[a]; bx, by, bw, bh = self.rect.get(b) or self.grp[b]
         ox0, ox1 = max(ax, bx), min(ax + aw, bx + bw); oy0, oy1 = max(ay, by), min(ay + ah, by + bh)
         lines = (label if isinstance(label, list) else [label]) if label else []
@@ -524,20 +569,22 @@ class Diagram:
                 end = (bx, bcy) if bcx > acx else (bx + bw, bcy)
                 pts = [start, (acx + shift, bcy), end]
                 lat, lanchor = ((acx + shift + end[0]) / 2, bcy - up), "middle"
-        self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color)
+        self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color, head=not line)
+        self.edges[id]["ends"] = (a, b)
 
-    def _loop(self, id, a, label, side, shift, at, anchor, dashed, thick, color):
+    def _loop(self, id, a, label, side, shift, at, anchor, dashed, thick, color, line=False):
         """An arrow from a node back to itself: a small loop on one side, the label beside it."""
         x, y, w, h = self.rect.get(a) or self.grp[a]; L, s = 28, 12; cx, cy = x + w / 2 + shift, y + h / 2 + shift
         pad = self.label_pad
         if side in ("t", "b"):
             e = y if side == "t" else y + h; o = e - L if side == "t" else e + L
-            pts = [(cx - s, e), (cx - s, o), (cx + s, o), (cx + s, e)]; lat, lanchor = (cx + s + 8 + pad, (e + o) / 2), "start"
+            up = self.label_gap[0] + 6.5 * (len(label) if isinstance(label, list) else 1)    # centred above a top loop, below a bottom one: clear of arrows leaving sideways
+            pts = [(cx - s, e), (cx - s, o), (cx + s, o), (cx + s, e)]; lat, lanchor = (cx, o - up if side == "t" else o + up), "middle"
         else:
             e = x + w if side == "r" else x; o = e + L if side == "r" else e - L
             pts = [(e, cy - s), (o, cy - s), (o, cy + s), (e, cy + s)]; lat, lanchor = (o + (8 + pad if side == "r" else -8 - pad), cy), ("start" if side == "r" else "end")
-        self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color)
-        self.edges[id]["loop"] = True
+        self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color, head=not line)
+        self.edges[id].update(loop=True, ends=(a, a))
 
     def fit(self, margin=24):
         """Crop the canvas to what is drawn plus a margin. Call it last, before save(), so no space is wasted."""

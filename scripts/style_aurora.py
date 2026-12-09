@@ -95,17 +95,17 @@ class Style(Diagram):
 
     def frame(self, id, x, y, w, h, label):
         tw = text_width(label, 11, True) + 16
-        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{self.panel}" stroke="{self.panel_c}"/>'
-                         f'<rect x="{x + 8}" y="{y + 7}" width="{tw:.0f}" height="20" rx="10" fill="{self.chip}"/>'
-                         f'<text x="{x + 16}" y="{y + 21}" font-size="11" font-weight="600" fill="{self.chip_ink}">{html.escape(label)}</text>')
+        self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{self.panel}" stroke="{self.panel_c}"/>'
+        self.draw[id + "/title"] = (f'<rect x="{x + 8}" y="{y + 7}" width="{tw:.0f}" height="20" rx="10" fill="{self.chip}"/>'
+                                    f'<text x="{x + 16}" y="{y + 21}" font-size="11" font-weight="600" fill="{self.chip_ink}">{html.escape(label)}</text>')
         self.labels.append((id, x + 8, y + 7, x + 8 + tw, y + 27))
-        self.grp[id] = (x, y, w, h); self.order.append(("n", id))
+        self.grp[id] = (x, y, w, h); self.order += [("n", id), ("n", id + "/title")]
 
     def _edge(self, id, color=None, flow=False):
         e = self.edges[id]; pts = e["pts"]; color = color or e["color"]
         if e["thick"] and not flow and color == self.line: color = self.thick_c
         (xa, ya), (xb, yb) = pts[-2], pts[-1]
-        ang = math.atan2(yb - ya, xb - xa); L, Wd = 9, 4.2
+        ang = math.atan2(yb - ya, xb - xa); L, Wd = (9, 4.2) if e.get("head", True) else (0, 0)
         bx, by = xb - L * math.cos(ang), yb - L * math.sin(ang)
         p1 = (bx - Wd * math.sin(ang), by + Wd * math.cos(ang)); p2 = (bx + Wd * math.sin(ang), by - Wd * math.cos(ang))
         body = pts[:-1] + [(bx, by)]
@@ -121,10 +121,10 @@ class Style(Diagram):
         sw = 3 if e["thick"] else (2.4 if flow else 1.6)
         da = ' stroke-dasharray="7 5"' if flow else (' stroke-dasharray="5 4"' if e["dashed"] else "")
         an = '<animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.9s" repeatCount="indefinite"/>' if flow else ""
-        g = (f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"{da}>{an}</path>'
-             f'<polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>')
-        if not flow:
-            g += f'<circle cx="{pts[0][0]:.1f}" cy="{pts[0][1]:.1f}" r="2.8" fill="{self.card}" stroke="{color}" stroke-width="1.4"/>'
+        g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"{da}>{an}</path>'
+        if L: g += f'<polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>'
+        if not flow:                                          # a port where the arrow leaves; a line without a head has one at each end
+            g += "".join(f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="2.8" fill="{self.card}" stroke="{color}" stroke-width="1.4"/>' for p in (pts[:1] if L else (pts[0], pts[-1])))
         if e["label"]:
             lines = e["label"] if isinstance(e["label"], list) else [e["label"]]
             tw = max(text_width(s, 11, True) for s in lines) + 14; th = len(lines) * 13 + 7; ax, ay = e["at"]
