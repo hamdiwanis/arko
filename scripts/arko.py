@@ -4,10 +4,11 @@ Writes the SVG with the spec stored inside it, prints its size and the problems 
 renders a preview PNG in the temp folder. A diagram is one file: when the check is clean the spec file is
 removed (--keep leaves it), and the SVG itself can be given back to redraw it.
   arko.py --spec diagram.svg     print the spec stored in an SVG
+  arko.py --version [SVG or folder ...]   this arko's version, and the diagrams an older one drew
 The format is described in SKILL.md."""
 import os, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from diagram import Diagram, logos, styles
+from diagram import VERSION, Diagram, logos, styles
 
 SHAPES = ("box", "store", "pill", "dot", "end")
 KINDS = ("service", "screen", "store", "external", "runtime", "good", "bad", "held", "neutral")
@@ -352,6 +353,34 @@ def run(path, style=None, out_dir=None, png=True, keep=False):
         sys.exit(f"arko: {path}: {e} is not a node, group or kind in this spec")
 
 
+def outdated(paths):
+    """Print this arko's version, then each diagram under paths that an older one drew, with the command that redraws it."""
+    print(f"arko {VERSION}")
+    def svgs(p):
+        if not os.path.isdir(p): yield p, True; return
+        for d, dirs, files in os.walk(p):
+            dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+            yield from ((os.path.join(d, f), False) for f in sorted(files) if f.lower().endswith(".svg"))
+    num = lambda v: tuple(int(x) for x in v.split(".")) if re.fullmatch(r"\d+(\.\d+)*", v or "") else ()
+    n = same = 0
+    for p, named in (s for p in paths for s in svgs(p)):
+        try: text = open(p, encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError) as e:
+            if named: print(f"  {p}: {e}")
+            continue
+        m = re.search(r'\sdata-arko-version="([^"]*)"', text[:text.find(">", text.find("<svg")) + 1])
+        spec = stored(text) is not None
+        if not (m or spec):
+            if named: print(f"  {p}: not drawn by arko")
+            continue
+        n += 1; v = m.group(1) if m else None
+        if num(v) == num(VERSION): same += 1; continue
+        if num(v) > num(VERSION): print(f"  {p}: drawn by arko {v}, newer than this one: update the skill"); continue
+        print(f"  {p}: drawn " + (f"by arko {v}" if v else "before arko had versions") + ": " +
+              (f"redraw it with arko.py {p}" if spec else "redraw the diagram it was made from"))
+    if paths: print(f"  {same} of {n} diagrams drawn by this version")
+
+
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):           # labels may be in any script, whatever the console's own encoding
         try: stream.reconfigure(encoding="utf-8")
@@ -364,6 +393,8 @@ if __name__ == "__main__":
         except OSError as e: sys.exit(f"arko: {e}")
         if s is None: sys.exit(f"arko: {args[0]} holds no spec")
         print(s); sys.exit(0)
+    if "--version" in args:
+        args.remove("--version"); outdated(args); sys.exit(0)
     if "--no-png" in args: args.remove("--no-png"); kw["png"] = False
     if "--keep" in args: args.remove("--keep"); kw["keep"] = True
     for flag, key in (("--style", "style"), ("--out-dir", "out_dir")):

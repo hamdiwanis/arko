@@ -13,6 +13,7 @@ Coordinates are pixels in the viewBox. See SKILL.md for the method.
 """
 import html, importlib, math, os, re, sys
 
+VERSION = "1.0.0"       # stamped in every SVG as data-arko-version. Raise it with every change to how diagrams are drawn: the first part when an old spec may stop drawing
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 INK = "#0F172A"
 LINE = "#475569"        # arrows are neutral slate, so colour belongs to the boxes
@@ -605,7 +606,7 @@ class Diagram:
         return ''.join(self.draw[i] if k == "n" else self._edge(i) for k, i in self.order) + ''.join(self.extra)
 
     def _open(self, H, extra=""):
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.W}" height="{H}" viewBox="{self.X0} {self.Y0} {self.W} {H}" role="img" aria-label="{html.escape(self.label + extra)}" '
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.W}" height="{H}" viewBox="{self.X0} {self.Y0} {self.W} {H}" data-arko-version="{VERSION}" role="img" aria-label="{html.escape(self.label + extra)}" '
                 f'font-family="{FONT}" style="max-width:100%;height:auto"><rect x="{self.X0}" y="{self.Y0}" width="{self.W}" height="{H}" fill="{self.bg}"/>' + self._defs())
 
     def _defs(self):
