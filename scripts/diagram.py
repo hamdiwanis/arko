@@ -46,8 +46,19 @@ def logo_svg(name, x, y, size, color=None):
     return f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 24:.3f})"><path d="{path}" fill="{color or (brand.group(1) if brand else INK)}"/></g>'
 
 
+# Advance widths of the system sans-serif (per 100 px of font size), measured at 12 px in Chrome on macOS (a font's
+# display cut, used at large sizes, is narrower: measure at the size drawn).
+_CHARS = "0123456789 !\"#$%&'()*+,-./:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~→…·—–“”’×"
+_W_REGULAR = bytes([63, 46, 60, 63, 64, 62, 64, 59, 64, 64, 28, 31, 48, 63, 63, 92, 71, 30, 38, 38, 47, 63, 30, 47, 30, 30, 30, 30, 63, 63, 63, 51, 92, 67, 66, 72, 73, 60, 57, 75, 74, 27, 54, 66, 57, 87, 74, 77, 64, 77, 65, 64, 63, 74, 67, 97, 68, 66, 66, 38, 30, 38, 63, 55, 50, 55, 61, 56, 61, 57, 36, 61, 59, 25, 25, 54, 25, 87, 58, 59, 61, 61, 39, 51, 36, 58, 54, 77, 52, 54, 54, 38, 26, 38, 63, 91, 80, 30, 87, 58, 46, 46, 30, 63])
+_W_BOLD = bytes([67, 50, 63, 66, 67, 65, 67, 61, 68, 67, 27, 34, 54, 66, 66, 100, 73, 33, 41, 41, 48, 66, 33, 48, 33, 32, 33, 33, 66, 66, 66, 54, 92, 71, 68, 73, 74, 61, 59, 76, 77, 30, 58, 69, 59, 90, 76, 78, 66, 78, 68, 66, 65, 75, 71, 100, 71, 69, 67, 41, 32, 41, 66, 57, 50, 58, 64, 58, 64, 59, 40, 63, 62, 27, 27, 58, 28, 91, 61, 61, 64, 64, 42, 54, 40, 61, 57, 82, 56, 58, 56, 41, 29, 41, 66, 93, 90, 33, 90, 61, 52, 52, 33, 66])
+_W_ITALIC = bytes([63, 47, 60, 63, 64, 62, 64, 59, 64, 64, 28, 31, 44, 63, 65, 92, 71, 25, 38, 38, 46, 65, 30, 47, 30, 36, 30, 30, 65, 65, 65, 51, 92, 67, 66, 71, 73, 60, 57, 74, 74, 27, 54, 66, 57, 88, 74, 77, 64, 77, 65, 62, 63, 74, 67, 97, 68, 66, 66, 38, 36, 38, 46, 45, 50, 55, 62, 55, 62, 57, 36, 61, 59, 25, 25, 53, 25, 87, 58, 59, 61, 61, 39, 50, 36, 58, 54, 77, 53, 54, 54, 38, 36, 38, 65, 91, 80, 30, 100, 61, 50, 50, 30, 65])
+_WIDTH = {k: (r, b, i) for k, r, b, i in zip(_CHARS, _W_REGULAR, _W_BOLD, _W_ITALIC)}
+
+
 def text_width(t, size=12, bold=False, italic=False):
-    return len(t) * size * (0.55 if italic else 0.53 if bold else 0.49)
+    """Width of t in px. Measured per character, with 3% to spare for other platforms' fonts."""
+    k = 1 if bold else 2 if italic else 0
+    return sum(_WIDTH[c][k] if c in _WIDTH else (100 if ord(c) > 0x2E7F else 62) for c in t) * size / 100 * 1.03
 
 
 class Diagram:
@@ -208,18 +219,21 @@ class Diagram:
             cs = sorted({p[1] for p in cell[i]})
             if len(cs) > 1: cw[cs[-1]] += max(0, own[i][0] - sum(cw[c] for c in cs) - sum(gx[c] for c in cs[:-1]))
         px = [0.0] * (nc + 1); py = [0.0] * (nr + 1)        # extra room before each column / row, for group borders
-        box = {}
+        box = {}; mem = {g[0]: set(g[2]) for g in groups}; level = {}
+        def lvl(g):                                         # how many groups are nested inside g, one in another
+            if g not in level: level[g] = max([lvl(h) + 1 for h in mem if h != g and mem[h] < mem[g]] or [0])
+            return level[g]
         for gid, title, members, *k in groups:
-            rs = [p[0] for m in members for p in cell[m]]; cs = [p[1] for m in members for p in cell[m]]
-            box[gid] = (min(rs), max(rs), min(cs), max(cs), title, k[0] if k else None)
-            py[min(rs)] = max(py[min(rs)], 34); py[max(rs) + 1] = max(py[max(rs) + 1], 16)
-            px[min(cs)] = max(px[min(cs)], 16); px[max(cs) + 1] = max(px[max(cs) + 1], 16)
+            rs = [p[0] for m in members for p in cell[m]]; cs = [p[1] for m in members for p in cell[m]]; L = lvl(gid)
+            box[gid] = (min(rs), max(rs), min(cs), max(cs), title, k[0] if k else None, L)
+            py[min(rs)] = max(py[min(rs)], 34 + 30 * L); py[max(rs) + 1] = max(py[max(rs) + 1], 16 + 14 * L)
+            px[min(cs)] = max(px[min(cs)], 16 + 14 * L); px[max(cs) + 1] = max(px[max(cs) + 1], 16 + 14 * L)
         X = []; cur = x
         for c in range(nc): cur += px[c]; X.append(cur); cur += cw[c] + (gx[c] if c < nc - 1 else 0)
         Y = []; cur = y
         for r in range(nr): cur += py[r]; Y.append(cur); cur += rh[r] + (gy[r] if r < nr - 1 else 0)
-        for gid, (r0, r1, c0, c1, title, k) in box.items():
-            self.group(gid, X[c0] - 14, Y[r0] - 30, X[c1] + cw[c1] - X[c0] + 28, Y[r1] + rh[r1] - Y[r0] + 44, title, kind=k)
+        for gid, (r0, r1, c0, c1, title, k, L) in sorted(box.items(), key=lambda b: -b[1][6]):     # outer groups first, so inner ones are painted on top
+            self.group(gid, X[c0] - 14 - 14 * L, Y[r0] - 30 - 30 * L, X[c1] + cw[c1] - X[c0] + 28 + 28 * L, Y[r1] + rh[r1] - Y[r0] + 44 + 44 * L, title, kind=k)
         for i in own:
             lines, kind, shape, logo = self.specs[i]
             r0, r1 = min(p[0] for p in cell[i]), max(p[0] for p in cell[i]); c0, c1 = min(p[1] for p in cell[i]), max(p[1] for p in cell[i])
@@ -233,24 +247,48 @@ class Diagram:
         """A whole sequence diagram. actors: (id, lines, kind). steps: (from, to, "label") for a request,
         (from, to, "label", True) for a dashed answer, or ("frame title", [steps]) for a boxed part."""
         flat = lambda ss: [s for st in ss for s in (flat(st[1]) if isinstance(st[1], list) else [st])]
-        ids = [a[0] for a in actors]; sizes = [self.size(a[1]) for a in actors]; aw = max(s[0] for s in sizes); ah = max(s[1] for s in sizes)
-        need = max([text_width(s[2], 11, italic=True) / max(1, abs(ids.index(s[0]) - ids.index(s[1]))) for s in flat(steps)] or [0])
-        gap = max(aw + 20, need + 40 + 2 * self.label_pad); cx = {i: x + aw / 2 + n * gap for n, i in enumerate(ids)}
+        ids = [a[0] for a in actors]; pos = {i: n for n, i in enumerate(ids)}; logo = lambda a: a[3] if len(a) > 3 else None
+        sizes = [self.size(a[1], logo(a)) for a in actors]; ws = [max(s[0], 96) for s in sizes]; ah = max(s[1] for s in sizes)
+        LOOP, pad = 26, 40 + 2 * self.label_pad
+        gaps = [(ws[n] + ws[n + 1]) / 2 + 24 for n in range(len(ids) - 1)]
+        spans, loop_w = [], {}                                 # (first gap, last gap + 1, px the span needs)
+        for s in flat(steps):
+            a, b = pos[s[0]], pos[s[1]]; w = text_width(s[2], 11, italic=True) if s[2] else 0
+            if a != b: spans.append((min(a, b), max(a, b), w + pad))
+            else:
+                loop_w[a] = max(loop_w.get(a, 0), w)
+                if a < len(ids) - 1: spans.append((a, a + 1, LOOP + 8 + w + 2 * self.label_pad + 24))   # its label sits right of the loop
+        for lo, hi, need in sorted(spans, key=lambda s: s[1] - s[0]):                 # widen only the gaps a label crosses
+            short = need - sum(gaps[lo:hi])
+            if short > 0:
+                for g in range(lo, hi): gaps[g] += short / (hi - lo)
+        cx = {ids[0]: x + ws[0] / 2}
+        for n in range(1, len(ids)): cx[ids[n]] = cx[ids[n - 1]] + gaps[n - 1]
         step = 32 + self.label_pad; plan = []; frames = []
-        def walk(ss, cur):
+        def walk(ss, cur, depth):
             for st in ss:
                 if isinstance(st[1], list):
-                    top = cur + 14; cur = walk(st[1], top + 22) + 10; frames.append((st[0], top, cur - top)); cur += 8
+                    k = len(frames); frames.append(None); top = cur + 14
+                    cur = walk(st[1], top + 22, depth + 1) + 10; frames[k] = (st[0], top, cur - top, depth); cur += 8      # outer frames first, so they are painted under inner ones
+                elif st[0] == st[1]: cur += step; plan.append((st, cur)); cur += 18
                 else: cur += step; plan.append((st, cur))
             return cur
-        end = walk(steps, y + ah + 8) + 24
-        left = x - 12 - max([0] + [text_width(f[0], 11, True) + 36 - aw / 2 for f in frames])      # the title chip stays clear of the first lifeline
-        for n, (title, top, h) in enumerate(frames): self.frame(f"frame{n}", left, top, x + (len(ids) - 1) * gap + aw + 12 - left, h, title)
+        end = walk(steps, y + ah + 8, 0) + 24
+        inset = 12
+        left = min([x - 12] + [x + ws[0] / 2 - text_width(f[0], 11, True) - 48 - f[3] * inset for f in frames])     # the title chip stays clear of the first lifeline
+        last = ids[-1]; right = max(cx[last] + ws[-1] / 2, cx[last] + LOOP + 12 + loop_w.get(len(ids) - 1, -LOOP - 12) + 2 * self.label_pad) + 12
+        for n, (title, top, h, depth) in enumerate(frames):
+            self.frame(f"frame{n}", left + depth * inset, top, right - left - 2 * depth * inset, h, title)
         for i in ids: self.lifeline("life_" + i, cx[i], y + ah, end)
-        for a in actors: self.box(a[0], cx[a[0]] - aw / 2, y, aw, ah, a[1], kind=a[2] if len(a) > 2 else "service")
+        for n, a in enumerate(actors): self.box(a[0], cx[a[0]] - ws[n] / 2, y, ws[n], ah, a[1], kind=a[2] if len(a) > 2 else "service", logo=logo(a))
         for n, (st, yy) in enumerate(plan):
-            a, b = cx[st[0]], cx[st[1]]; near = a + (gap / 2 if b > a else -gap / 2)       # label over the first gap, clear of lifelines
-            self.edge(f"m{n + 1}", [(a, yy), (b, yy)], st[2], at=(near, yy - self.label_gap[0] - 3), anchor="middle", dashed=len(st) > 3 and st[3])
+            a, b = cx[st[0]], cx[st[1]]; dashed = len(st) > 3 and st[3]
+            if a == b:
+                self.edge(f"m{n + 1}", [(a, yy), (a + LOOP, yy), (a + LOOP, yy + 18), (a, yy + 18)], st[2] or None,
+                          at=(a + LOOP + 8 + self.label_pad, yy + 9), anchor="start", dashed=dashed)
+                self.edges[f"m{n + 1}"]["loop"] = True
+            else:
+                self.edge(f"m{n + 1}", [(a, yy), (b, yy)], st[2], at=((a + b) / 2, yy - self.label_gap[0] - 3), anchor="middle", dashed=dashed)
 
     def _kind(self, id, kind):
         self.kinds = getattr(self, "kinds", {}); self.kinds[id] = kind
@@ -300,7 +338,10 @@ class Diagram:
         g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}"{da}>{an}</path><polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>'
         if e["label"]:
             lines = e["label"] if isinstance(e["label"], list) else [e["label"]]
-            g += self._text(e["at"][0], e["at"][1], lines, size=11, anchor=e["anchor"], muted=True, lh=13)
+            tw = max(text_width(t, 11, italic=True) for t in lines) + 4; th = len(lines) * 13 + 2; ax, ay = e["at"]
+            lx = ax - 2 if e["anchor"] == "start" else ax - tw + 2 if e["anchor"] == "end" else ax - tw / 2
+            g += f'<rect x="{lx:.1f}" y="{ay - 7.5:.1f}" width="{tw:.1f}" height="{th}" fill="{self.bg}" fill-opacity="0.85"/>'
+            g += self._text(ax, ay, lines, size=11, anchor=e["anchor"], muted=True, lh=13)
         return g
 
     # ---------- legend ----------
@@ -383,6 +424,7 @@ class Diagram:
                 straight += bends == 0
                 length = sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(pts, pts[1:]))
                 direct = abs(pts[0][0] - pts[-1][0]) + abs(pts[0][1] - pts[-1][1])
+                if e.get("loop"): continue
                 if bends >= 3: P.append(f"edge {id} has {bends} bends: move a box so it becomes a straight line or a single bend")
                 elif direct > 0 and length > 1.6 * direct + 40: P.append(f"edge {id} takes a detour ({length:.0f}px for ends {direct:.0f}px apart): put its two boxes next to each other")
             if n_e >= 4 and straight / n_e < 0.5:
@@ -403,13 +445,15 @@ class Diagram:
         return f"{self.W:.0f}x{self.H:.0f}px, {len(self.rect)} nodes, {n} arrows ({straight} straight, {bends} bends in all), boxes cover {100 * area:.0f}%"
 
     # ---------- compact layout helpers ----------
-    def link(self, id, a, b, label=None, shift=0, via=None, at=None, anchor=None, dashed=False, thick=False, color=None):
+    def link(self, id, a, b, label=None, shift=0, via=None, at=None, anchor=None, dashed=False, thick=False, color=None, side=None):
         """An arrow from node a to node b by the simplest route, with the label placed beside it.
         Aligned boxes (sharing a stretch of x or of y) get a straight line; others get one bend.
         shift: move a straight line sideways (px) when two arrows share the same pair of boxes; a negative
         shift puts the label above the line, a positive one below.
         via: for a one-bend route, "h" leaves a horizontally and enters b vertically, "v" the reverse.
+        side: for a == b, the side the loop leaves from: t (default), b, l or r.
         Prefer this to edge(); use edge() only for a route link() cannot make."""
+        if a == b: return self._loop(id, a, label, side or "t", shift, at, anchor, dashed, thick, color)
         ax, ay, aw, ah = self.rect.get(a) or self.grp[a]; bx, by, bw, bh = self.rect.get(b) or self.grp[b]
         ox0, ox1 = max(ax, bx), min(ax + aw, bx + bw); oy0, oy1 = max(ay, by), min(ay + ah, by + bh)
         lines = (label if isinstance(label, list) else [label]) if label else []
@@ -435,6 +479,19 @@ class Diagram:
                 pts = [start, (acx + shift, bcy), end]
                 lat, lanchor = ((acx + shift + end[0]) / 2, bcy - up), "middle"
         self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color)
+
+    def _loop(self, id, a, label, side, shift, at, anchor, dashed, thick, color):
+        """An arrow from a node back to itself: a small loop on one side, the label beside it."""
+        x, y, w, h = self.rect.get(a) or self.grp[a]; L, s = 28, 12; cx, cy = x + w / 2 + shift, y + h / 2 + shift
+        pad = self.label_pad
+        if side in ("t", "b"):
+            e = y if side == "t" else y + h; o = e - L if side == "t" else e + L
+            pts = [(cx - s, e), (cx - s, o), (cx + s, o), (cx + s, e)]; lat, lanchor = (cx + s + 8 + pad, (e + o) / 2), "start"
+        else:
+            e = x + w if side == "r" else x; o = e + L if side == "r" else e - L
+            pts = [(e, cy - s), (o, cy - s), (o, cy + s), (e, cy + s)]; lat, lanchor = (o + (8 + pad if side == "r" else -8 - pad), cy), ("start" if side == "r" else "end")
+        self.edge(id, pts, label, at=at or (lat if label else None), anchor=anchor or lanchor, dashed=dashed, thick=thick, color=color)
+        self.edges[id]["loop"] = True
 
     def fit(self, margin=24):
         """Crop the canvas to what is drawn plus a margin. Call it last, before save(), so no space is wasted."""

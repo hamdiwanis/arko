@@ -54,14 +54,15 @@ class Style(Diagram):
         return "".join(out)
 
     def size(self, lines, logo=None, pill=False):
-        if pill: return math.ceil((max(len(t) for t in lines) * 6.6 + 40) / 10) * 10, 14 * len(lines) + 24
+        if pill: return math.ceil((max(text_width(t, 12, len(lines) > 1 and i == 0) for i, t in enumerate(lines)) + 40) / 10) * 10, 14 * len(lines) + 24
         h = {1: 36, 2: 56}.get(len(lines), 15 * len(lines) + 26)
-        return math.ceil((max(len(t) * 12 * (0.58 if i == 0 else 0.54) for i, t in enumerate(lines)) + (58 if h >= 52 else 42)) / 2) * 2, h
+        return math.ceil((max(text_width(t, 12, i == 0) for i, t in enumerate(lines)) + (58 if h >= 52 else 42)) / 2) * 2, h
 
     def _card(self, id, x, y, w, h, lines, kind, logo):
-        w, h = self._wh(w, h, lines); cy = y + h / 2; cs = 30 if h >= 52 and w >= 130 else 20; cx0 = x + (10 if cs == 30 else 7); tx = cx0 + cs + (9 if cs == 30 else 7)
+        w, h = self._wh(w, h, lines); cy = y + h / 2; need = max(text_width(t, 12, i == 0) for i, t in enumerate(lines))
+        cs = 30 if h >= 52 and w >= max(130, need + 57) else 20; cx0 = x + (10 if cs == 30 else 7); tx = cx0 + cs + (9 if cs == 30 else 7)   # the big chip only where the text still fits
         for i, t in enumerate(lines):
-            tw = len(t) * 12 * (0.58 if i == 0 else 0.54)
+            tw = text_width(t, 12, i == 0)
             if t and tw > x + w - tx - 8:
                 self.problems.append(f'text overflow: "{t}" in {id} needs a card about {tx - x + tw + 10:.0f}px wide (icon chip included), it is {w}px')
         if len(lines) * 15 > h - 8:
@@ -86,10 +87,10 @@ class Style(Diagram):
 
     def group(self, id, x, y, w, h, label, kind=None):
         col = self.pal[kind][0 if self.card != "#FFFFFF" else 1] if kind else self.title_c
-        lab = f'<text x="{x + 14}" y="{y + 20}" font-size="10.5" font-weight="700" letter-spacing="0.9" fill="{col}">{html.escape(label.upper())}</text>'
+        lab = f'<text x="{x + 14}" y="{y + 20}" font-size="11.5" font-weight="700" letter-spacing="0.2" fill="{col}">{html.escape(label)}</text>'
         self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{self.panel}" stroke="{self.panel_c}" stroke-width="1"/>' + lab
         self.groupdraw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="none" stroke="#94A3B8" stroke-width="1.2"/>' + lab
-        self.labels.append((id, x + 8, y + 9, x + 22 + len(label) * 7.6, y + 26))      # a little wider, so an arrow brushing the title is reported
+        self.labels.append((id, x + 8, y + 9, x + 24 + text_width(label, 11.5, True), y + 26))      # a little wider, so an arrow brushing the title is reported
         self.grp[id] = (x, y, w, h); self.order.append(("n", id))
 
     def frame(self, id, x, y, w, h, label):

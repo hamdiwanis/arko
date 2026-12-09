@@ -39,17 +39,23 @@ node start dot                                         # start marker; `node don
 grid gap_x="REST, events",30 gap_y=44                  # optional; one value per gap, in order
   web api    db                                        # rows of ids, indented;  - = empty cell
   -   worker db                                        # an id repeated in neighbouring cells spans them
-group ours service "Our cluster" api worker db         # a titled panel around nodes
+group ours service "Our cluster" api worker db         # a titled panel around nodes; groups may nest
 link a1 web api "REST"                                 # an arrow by the simplest route; the label is optional
 link a2 api web "events" shift=10 dashed               # options go after the label
+link a3 paid paid "retry" side=r                       # a node back to itself: a loop on side t (default), b, l or r
 
 # sequence diagram: instead of grid and links
 seq
   actor b screen "Browser"
   actor pay external "Payments"
+  actor db store logo=postgresql "PostgreSQL"          # actors take logos too
   msg b pay "charge"
+  msg pay pay "check the card"                         # an actor's own step: a loop on its lifeline
   frame "charge succeeds"                              # boxes the steps until `end`; alternatives are two frames
     msg pay b "charge id" dashed                       # dashed = an answer
+    frame "first order"                                # frames nest
+      msg pay db "save"
+    end
   end
 
 legend screen="client" service="our code" line="answer",dashed line="creates",thick
@@ -71,7 +77,8 @@ animate out-animated.svg "Title"                       # only when wanted, see b
 - **State machines**: `neutral` an ordinary state, `held` waiting or paused, `good` the successful end,
   `bad` an end without success. Show final states by colour and legend; one `end` marker is enough.
 - **Sequences**: the only layout choice is the order of the actors: put those that talk most side by side.
-  Frames may nest. Something an actor does alone goes in the caption.
+  Each gap between lifelines is as wide as the labels that cross it, so a long message between neighbours
+  widens one gap, not the whole picture.
 
 ## Rules that keep it clean
 

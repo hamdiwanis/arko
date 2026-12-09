@@ -117,7 +117,7 @@ def run(path, style=None, out_dir=None, png=True, keep=False):
             if block == "seq" and indented and key in ("actor", "msg", "frame", "end"):
                 words, texts, opts = split(rest)
                 if key == "actor":
-                    kind = next((w for w in words[1:] if w in KINDS), "service"); S["actors"].append((words[0], texts, kind))
+                    kind = next((w for w in words[1:] if w in KINDS), "service"); S["actors"].append((words[0], texts, kind, one(opts, "logo")))
                 elif key == "msg":
                     if len(words) < 2: raise SpecError("msg needs FROM TO \"label\"")
                     stack[-1].append((words[0], words[1], texts[0] if texts else "") + ((True,) if "dashed" in words[2:] else ()))
@@ -144,7 +144,7 @@ def run(path, style=None, out_dir=None, png=True, keep=False):
                 if len(words) < 3: raise SpecError('link needs ID FROM TO ["label"]')
                 at = one(opts, "at"); shift = one(opts, "shift")
                 S["links"].append((words[0], words[1], words[2], (texts[0].split("\n") if "\n" in texts[0] else texts[0]) if texts and texts[0] else None,
-                                   dict(shift=float(shift) if shift else 0, via=one(opts, "via"), anchor=one(opts, "anchor"), color=one(opts, "color"),
+                                   dict(shift=float(shift) if shift else 0, via=one(opts, "via"), side=one(opts, "side"), anchor=one(opts, "anchor"), color=one(opts, "color"),
                                         at=tuple(float(v) for v in at.split(",")) if at else None, dashed="dashed" in words[3:], thick="thick" in words[3:])))
             elif key == "seq": block = "seq"; S["steps"] = []; stack = [S["steps"]]
             elif key == "legend":
