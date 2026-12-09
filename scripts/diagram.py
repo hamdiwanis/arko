@@ -56,13 +56,13 @@ class Diagram:
     label_pad = 0            # extra room a style's arrow labels take
     label_gap = (6, 8)       # distance of a link() label above a horizontal arrow, beside a vertical one
 
-    def __new__(cls, width=0, height=0, label="", style="classic"):
+    def __new__(cls, width=0, height=0, label="", style="aurora"):
         if cls is Diagram and style != "classic":      # another style lives in scripts/style_<name>.py, loaded only when asked for
             cls = importlib.import_module("style_" + style.replace("-", "_")).Style
         return object.__new__(cls)
 
-    def __init__(self, width, height, label, style="classic"):
-        """style: "classic" (default). Other styles are named in SKILL.md; use one only when the user asks for it."""
+    def __init__(self, width=0, height=0, label="", style="aurora"):
+        """style: "aurora" (default), "aurora-dark", "classic", "dark". Width and height are only a start: fit() crops."""
         self.W, self.H, self.label = width, height, label
         self.X0 = self.Y0 = 0   # fit() moves the origin
         self.lines_x = {}       # lifeline id -> (x, y1, y2)
@@ -173,6 +173,84 @@ class Diagram:
     def note(self, x, y, lines, anchor="start", size=11):
         """Free text, for a footnote. Prefer the caption outside the SVG for sentences."""
         self.extra.append(self._text(x, y, lines, size=size, anchor=anchor, muted=True, owner="note"))
+
+    # ---------- placement without pixel arithmetic ----------
+    def node(self, id, lines=None, kind=None, shape="box", logo=None):
+        """Declare a node to be placed by grid(). shape: box, store, pill (a state), dot (start), end."""
+        if not hasattr(self, "specs"): self.specs = {}
+        self.specs[id] = (lines or [], kind or ("store" if shape == "store" else "neutral" if shape == "pill" else "service"), shape, logo)
+
+    def _gap(self, g, i, default):
+        g = g[i] if isinstance(g, (list, tuple)) else g
+        if g is None: return default
+        if isinstance(g, str): return math.ceil(max(text_width(s, 11, italic=True) for s in g.split("\n")) + 28 + 2 * self.label_pad)
+        return g
+
+    def grid(self, rows, gap_x=None, gap_y=None, groups=(), x=20, y=20):
+        """Place the declared nodes on a grid and draw them. rows: lists of ids, None for an empty cell; an id
+        repeated in neighbouring cells spans them. gap_x / gap_y: one value or a list per gap; a value is px or
+        the longest arrow label that has to fit in that gap (as text). Default 40 / 44.
+        groups: (id, "title", [node ids], kind) drawn around those nodes; room for them is added."""
+        nc = max(len(r) for r in rows); nr = len(rows); cell = {}
+        for r, row in enumerate(rows):
+            for c, i in enumerate(row):
+                if i is not None: cell.setdefault(i, []).append((r, c))
+        own = {}
+        for i, (lines, kind, shape, logo) in self.specs.items():
+            if i not in cell: continue
+            own[i] = (20, 20) if shape in ("dot", "end") else self.size(lines, logo, shape == "pill")
+            if shape == "store" and own[i][1] < 50: own[i] = (own[i][0], own[i][1] + 14)
+        single = lambda i, k: len({p[k] for p in cell[i]}) == 1
+        cw = [max([own[i][0] for i in own if single(i, 1) and cell[i][0][1] == c] or [60]) for c in range(nc)]
+        rh = [max([own[i][1] for i in own if single(i, 0) and cell[i][0][0] == r] or [30]) for r in range(nr)]
+        gx = [self._gap(gap_x, c, 40) for c in range(nc - 1)]; gy = [44 if isinstance(g, str) else g for g in (self._gap(gap_y, r, 44) if not isinstance((gap_y[r] if isinstance(gap_y, (list, tuple)) else gap_y), str) else "x" for r in range(nr - 1))]   # a label sits beside a vertical arrow: 44 holds it
+        for i in own:                                        # a spanning node wider than its columns widens the last one
+            cs = sorted({p[1] for p in cell[i]})
+            if len(cs) > 1: cw[cs[-1]] += max(0, own[i][0] - sum(cw[c] for c in cs) - sum(gx[c] for c in cs[:-1]))
+        px = [0.0] * (nc + 1); py = [0.0] * (nr + 1)        # extra room before each column / row, for group borders
+        box = {}
+        for gid, title, members, *k in groups:
+            rs = [p[0] for m in members for p in cell[m]]; cs = [p[1] for m in members for p in cell[m]]
+            box[gid] = (min(rs), max(rs), min(cs), max(cs), title, k[0] if k else None)
+            py[min(rs)] = max(py[min(rs)], 34); py[max(rs) + 1] = max(py[max(rs) + 1], 16)
+            px[min(cs)] = max(px[min(cs)], 16); px[max(cs) + 1] = max(px[max(cs) + 1], 16)
+        X = []; cur = x
+        for c in range(nc): cur += px[c]; X.append(cur); cur += cw[c] + (gx[c] if c < nc - 1 else 0)
+        Y = []; cur = y
+        for r in range(nr): cur += py[r]; Y.append(cur); cur += rh[r] + (gy[r] if r < nr - 1 else 0)
+        for gid, (r0, r1, c0, c1, title, k) in box.items():
+            self.group(gid, X[c0] - 14, Y[r0] - 30, X[c1] + cw[c1] - X[c0] + 28, Y[r1] + rh[r1] - Y[r0] + 44, title, kind=k)
+        for i in own:
+            lines, kind, shape, logo = self.specs[i]
+            r0, r1 = min(p[0] for p in cell[i]), max(p[0] for p in cell[i]); c0, c1 = min(p[1] for p in cell[i]), max(p[1] for p in cell[i])
+            bx, by, bw, bh = X[c0], Y[r0], X[c1] + cw[c1] - X[c0], Y[r1] + rh[r1] - Y[r0]
+            if shape in ("dot", "end"): self.dot(i, bx + bw / 2, by + bh / 2, end=shape == "end")
+            elif shape == "pill": self.box(i, bx + (bw - own[i][0]) / 2, by + (bh - own[i][1]) / 2, own[i][0], own[i][1], lines, kind=kind, pill=True)
+            elif shape == "store": self.store(i, bx, by, bw, bh, lines, kind=kind, logo=logo)
+            else: self.box(i, bx, by, bw, bh, lines, kind=kind, logo=logo)
+
+    def sequence(self, actors, steps, x=20, y=20):
+        """A whole sequence diagram. actors: (id, lines, kind). steps: (from, to, "label") for a request,
+        (from, to, "label", True) for a dashed answer, or ("frame title", [steps]) for a boxed part."""
+        flat = lambda ss: [s for st in ss for s in (flat(st[1]) if isinstance(st[1], list) else [st])]
+        ids = [a[0] for a in actors]; sizes = [self.size(a[1]) for a in actors]; aw = max(s[0] for s in sizes); ah = max(s[1] for s in sizes)
+        need = max([text_width(s[2], 11, italic=True) / max(1, abs(ids.index(s[0]) - ids.index(s[1]))) for s in flat(steps)] or [0])
+        gap = max(aw + 20, need + 40 + 2 * self.label_pad); cx = {i: x + aw / 2 + n * gap for n, i in enumerate(ids)}
+        step = 32 + self.label_pad; plan = []; frames = []
+        def walk(ss, cur):
+            for st in ss:
+                if isinstance(st[1], list):
+                    top = cur + 6; cur = walk(st[1], top + 22) + 10; frames.append((st[0], top, cur - top)); cur += 8
+                else: cur += step; plan.append((st, cur))
+            return cur
+        end = walk(steps, y + ah + 8) + 24
+        left = x - 12 - max([0] + [text_width(f[0], 11, True) + 36 - aw / 2 for f in frames])      # the title chip stays clear of the first lifeline
+        for n, (title, top, h) in enumerate(frames): self.frame(f"frame{n}", left, top, x + (len(ids) - 1) * gap + aw + 12 - left, h, title)
+        for i in ids: self.lifeline("life_" + i, cx[i], y + ah, end)
+        for a in actors: self.box(a[0], cx[a[0]] - aw / 2, y, aw, ah, a[1], kind=a[2] if len(a) > 2 else "service")
+        for n, (st, yy) in enumerate(plan):
+            a, b = cx[st[0]], cx[st[1]]; near = a + (gap / 2 if b > a else -gap / 2)       # label over the first gap, clear of lifelines
+            self.edge(f"m{n + 1}", [(a, yy), (b, yy)], st[2], at=(near, yy - self.label_gap[0] - 3), anchor="middle", dashed=len(st) > 3 and st[3])
 
     def _kind(self, id, kind):
         self.kinds = getattr(self, "kinds", {}); self.kinds[id] = kind
@@ -313,7 +391,7 @@ class Diagram:
             P.append(f"canvas is {self.W}px wide: in an 800px column the 12px text shows at {12 * 800 / self.W:.1f}px. Aim for 900 or less, or split the diagram")
         area = sum(r[2] * r[3] for n, r in self.rect.items())
         area += sum((x1 - x0) * (y1 - y0) for _, x0, y0, x1, y1 in self.labels)   # labels fill space too
-        if self.rect and not self.lines_x and area / (self.W * self.H) < 0.16:
+        if self.rect and not self.lines_x and area / (self.W * self.H) < (0.10 if any(r[2] <= 20 for r in self.rect.values()) else 0.16):   # state machines are airy
             P.append(f"sparse: boxes and labels cover only {100 * area / (self.W * self.H):.0f}% of the canvas. Close the gaps (a gap needs only its label plus 24px) and call fit()")
         return sorted(set(P))
 
@@ -339,7 +417,7 @@ class Diagram:
         if ox1 - ox0 >= 16 and (by >= ay + ah or by + bh <= ay):      # stacked: straight vertical
             x = (ox0 + ox1) / 2 + shift
             pts = [(x, ay + ah), (x, by)] if by >= ay + ah else [(x, ay), (x, by + bh)]
-            lat, lanchor = (x + side, (pts[0][1] + pts[1][1]) / 2), "start"
+            lat, lanchor = ((x - side, (pts[0][1] + pts[1][1]) / 2), "end") if shift < 0 else ((x + side, (pts[0][1] + pts[1][1]) / 2), "start")
         elif oy1 - oy0 >= 12 and (bx >= ax + aw or bx + bw <= ax):    # side by side: straight horizontal
             y = (oy0 + oy1) / 2 + shift
             pts = [(ax + aw, y), (bx, y)] if bx >= ax + aw else [(ax, y), (bx + bw, y)]
