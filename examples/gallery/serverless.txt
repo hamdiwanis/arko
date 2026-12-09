@@ -1,0 +1,41 @@
+label "A serverless app: an HTTPS endpoint invokes upload and order functions; uploads land in object storage, which triggers a thumbnail function; orders go to a NoSQL table and an email queue drained by an email function; a nightly schedule runs a report function"
+out ../../docs/gallery/serverless.svg
+
+node client screen "Web client"
+node api runtime "API endpoint" "REST"
+node up service "Upload function"
+node ord service "Orders function"
+node bucket store "Object storage" "uploads/"
+node thumb service "Thumbnail function"
+node table store "NoSQL table" "orders"
+node queue runtime "Queue" "email jobs"
+node mail service "Email function"
+node smtp external "Email service" "transactional"
+node cron runtime "Scheduler" "daily 02:00"
+node report service "Report function"
+
+grid gap_x=-,"put item"
+  client  client  cron
+  api     api     report
+  up      ord     table
+  bucket  queue   -
+  thumb   mail    smtp
+
+group images store "Images" bucket thumb
+group emails runtime "Email" queue mail
+group nightly runtime "Nightly" cron report
+
+link s1 client api "HTTPS"
+link s2 api up "POST /uploads"
+link s3 api ord "POST /orders"
+link s4 up bucket "put object"
+link s5 bucket thumb "created" dashed shift=-10
+link s6 thumb bucket "thumbnail" shift=10
+link s7 ord table "put item"
+link s8 ord queue "email job"
+link s9 queue mail "batch" dashed
+link s10 mail smtp "send"
+link s11 cron report "invoke" dashed
+link s12 report table "query"
+
+legend screen="client" service="function" runtime="managed" store="storage" external="external" line="call" line="trigger",dashed

@@ -1,0 +1,34 @@
+label "Analytics data pipeline: batch and streaming ingestion land source data in the lake's raw zone; transformation jobs refine it into a curated zone that loads the warehouse for BI dashboards and feeds the ML feature pipeline"
+out ../../docs/gallery/data-pipeline.svg
+node appdb store logo=postgresql "App database" "orders, users"
+node saas external "Third-party API" "CRM + billing"
+node clicks screen "Clickstream" "web + app events"
+node batch service "Batch ingestion" "nightly extracts"
+node stream service "Stream ingestion" "Kafka Connect"
+node raw store "Raw zone" "as landed"
+node jobs service "Transform jobs" "Spark + dbt"
+node curated store "Curated zone" "clean tables"
+node wh store "Warehouse" "star schema"
+node ml service "Feature pipeline" "ML training"
+node bi screen "BI dashboards"
+grid gap_x="writes",-
+  appdb    saas     clicks
+  batch    batch    stream
+  raw      raw      raw
+  jobs     curated  curated
+  wh       wh       ml
+  bi       bi       -
+group sources external "Sources" appdb saas clicks
+group ingest service "Ingestion" batch stream
+group lake store "Data lake" raw jobs curated
+link p1 appdb batch "snapshots"
+link p2 saas batch "REST pulls"
+link p3 clicks stream "events"
+link p4 batch raw "Parquet"
+link p5 stream raw "Avro"
+link p6 raw jobs "reads"
+link p7 jobs curated "writes" thick
+link p8 curated wh "loads"
+link p9 curated ml "features"
+link p10 wh bi "SQL"
+legend store="data store" external="outside system" screen="client" service="our code" line="creates",thick

@@ -1,0 +1,39 @@
+label "Three producers publish events to topics on a broker; billing and shipping consume order and stock events and send failures to a dead-letter queue, while a stream processor aggregates clicks into an analytics store read by a dashboard"
+out ../../docs/gallery/event-driven.svg
+
+node checkout service "Checkout service"
+node inventory service "Inventory service"
+node web screen "Storefront" "click tracker"
+node orders runtime "orders" "topic"
+node stock runtime "stock" "topic"
+node clicks runtime "clickstream" "topic"
+node billing service "Billing service" "consumer"
+node shipping service "Shipping service" "consumer"
+node sp service "Stream processor" "5-min windows"
+node dlq runtime "Dead-letter queue"
+node olap store "Analytics store" "columnar"
+node dash screen "Ops dashboard"
+
+grid gap_x=-,-,"queries"
+  checkout  checkout  inventory  web
+  orders    orders    stock      clicks
+  billing   shipping  shipping   sp
+  dlq       dlq       dash       olap
+
+group producers service "Producers" checkout inventory web
+group broker runtime "Event broker" orders stock clicks
+group consumers service "Consumers" billing shipping sp
+
+link e1 checkout orders "OrderPlaced"
+link e2 inventory stock "StockChanged"
+link e3 web clicks "page views"
+link e4 orders billing "OrderPlaced" dashed
+link e5 orders shipping "OrderPlaced" dashed
+link e6 stock shipping "StockChanged" dashed
+link e7 clicks sp "page views" dashed
+link e8 billing dlq "after 3 retries"
+link e9 shipping dlq "after 3 retries"
+link e10 sp olap "aggregates"
+link e11 dash olap "queries"
+
+legend service="service" screen="client" runtime="broker" store="store" line="publish" line="consume",dashed

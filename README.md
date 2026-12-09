@@ -1,4 +1,7 @@
-# Arko
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img src="docs/logo.svg" alt="Arko" height="56">
+</picture></h1>
 
 A Claude skill that draws diagrams as hand-laid SVG: every box and arrow is placed on purpose, a checker
 catches crossings and overflow before you see them, and the result fits a document without scrolling.
@@ -123,6 +126,38 @@ the guide Claude reads is the same single page whichever you use, and it never o
 
 A node that *is* PostgreSQL or Redis can carry its logo. Your own services never get one. Four logos are
 bundled; others are fetched from [Simple Icons](https://simpleicons.org) when a diagram needs them.
+
+## Gallery
+
+Twelve kinds of architecture, each drawn by Claude from a short spec, following SKILL.md. Click one to see it
+full size; its spec is in [examples/gallery](examples/gallery).
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/gallery/microservices.svg"><img src="docs/gallery/microservices.svg" alt="Microservices architecture diagram"></a><br><b>Microservices</b></td>
+    <td width="50%" valign="top"><a href="docs/gallery/event-driven.svg"><img src="docs/gallery/event-driven.svg" alt="Event-driven architecture diagram"></a><br><b>Event-driven</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/gallery/serverless.svg"><img src="docs/gallery/serverless.svg" alt="Serverless architecture diagram"></a><br><b>Serverless</b></td>
+    <td width="50%" valign="top"><a href="docs/gallery/layered.svg"><img src="docs/gallery/layered.svg" alt="Layered (n-tier) architecture diagram"></a><br><b>Layered (n-tier)</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/gallery/hexagonal.svg"><img src="docs/gallery/hexagonal.svg" alt="Hexagonal (ports and adapters) architecture diagram"></a><br><b>Hexagonal (ports and adapters)</b></td>
+    <td width="50%" valign="top"><a href="docs/gallery/cqrs.svg"><img src="docs/gallery/cqrs.svg" alt="CQRS architecture diagram"></a><br><b>CQRS</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/gallery/data-pipeline.svg"><img src="docs/gallery/data-pipeline.svg" alt="Data pipeline architecture diagram"></a><br><b>Data pipeline</b></td>
+    <td width="50%" valign="top"><a href="docs/gallery/ml-platform.svg"><img src="docs/gallery/ml-platform.svg" alt="ML platform architecture diagram"></a><br><b>ML platform</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/gallery/kubernetes.svg"><img src="docs/gallery/kubernetes.svg" alt="Kubernetes architecture diagram"></a><br><b>Kubernetes</b></td>
+    <td width="50%" valign="top"><a href="docs/gallery/cloud-network.svg"><img src="docs/gallery/cloud-network.svg" alt="Cloud network architecture diagram"></a><br><b>Cloud network</b></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/gallery/cicd.svg"><img src="docs/gallery/cicd.svg" alt="CI/CD architecture diagram"></a><br><b>CI/CD</b></td>
+    <td width="50%" valign="top"><a href="docs/gallery/rag-llm.svg"><img src="docs/gallery/rag-llm.svg" alt="Retrieval with an LLM architecture diagram"></a><br><b>Retrieval with an LLM</b></td>
+  </tr>
+</table>
 
 ## Using it without Claude
 

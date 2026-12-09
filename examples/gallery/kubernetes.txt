@@ -1,0 +1,39 @@
+label "A Kubernetes cluster: an ingress controller routes user traffic to web and api workloads in the app namespace, Prometheus and Grafana watch them from the monitoring namespace, and images and data come from outside the cluster"
+out ../../docs/gallery/kubernetes.svg
+
+node users screen "Users" "browser"
+node ingress runtime "Ingress controller" "NGINX"
+node websvc runtime "web" "Service"
+node apisvc runtime "api" "Service"
+node webpods service "web pods" "Deployment ×3"
+node apipods service "api pods" "Deployment ×2"
+node prom runtime "Prometheus" "metrics"
+node grafana runtime "Grafana" "dashboards"
+node pv store "Persistent volume" "50 GiB"
+node registry external "Container registry"
+node db store logo=postgresql "PostgreSQL" "managed"
+
+grid gap_x="queries","pulls images" gap_y="HTTPS","/api","HTTP","scrapes","TSDB"
+  -        users    -
+  ingress  ingress  -
+  websvc   apisvc   registry
+  webpods  apipods  db
+  prom     grafana  -
+  pv       -        -
+
+group cluster runtime "Cluster" ingress websvc apisvc webpods apipods prom grafana pv
+group app service "app" websvc apisvc webpods apipods
+group mon runtime "monitoring" prom grafana
+
+link l1 users ingress "HTTPS"
+link l2 ingress websvc "/"
+link l3 ingress apisvc "/api"
+link l4 websvc webpods "HTTP"
+link l5 apisvc apipods "HTTP"
+link l6 apipods db "SQL"
+link l7 registry app "pulls images" dashed
+link l8 prom app "scrapes"
+link l9 grafana prom "queries"
+link l10 prom pv "TSDB"
+
+legend screen="client" runtime="platform" service="our workload" store="storage" external="outside service" line="image pull",dashed

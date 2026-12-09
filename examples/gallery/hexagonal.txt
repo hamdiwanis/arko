@@ -1,0 +1,40 @@
+label "Hexagonal order service: REST, CLI and message adapters drive the domain through its inbound port; the domain reaches the database, payment provider and mail relay only through outbound ports that driven adapters implement"
+out ../../docs/gallery/hexagonal.svg
+node rest service "REST controller" "HTTP + JSON"
+node cli service "CLI" "admin commands"
+node listener service "Message listener" "Kafka consumer"
+node inport service "PlaceOrder" "inbound port"
+node core service "Order domain" "aggregates + rules"
+node repoport service "OrderRepository" "outbound port"
+node payport service "PaymentGateway" "outbound port"
+node mailport service "Notifier" "outbound port"
+node repo service "SQL repository" "adapter"
+node payclient service "Payment client" "adapter"
+node mailer service "Email sender" "adapter"
+node db store logo=postgresql "PostgreSQL" "orders"
+node psp external "Payment provider" "card API"
+node smtp external "SMTP relay"
+grid
+  rest      cli        listener
+  inport    inport     inport
+  core      core       core
+  repoport  payport    mailport
+  repo      payclient  mailer
+  db        psp        smtp
+group driving service "Driving side" rest cli listener
+group hex service "Hexagon" inport core repoport payport mailport
+group driven service "Driven side" repo payclient mailer
+link l1 rest inport "calls"
+link l2 cli inport "calls"
+link l3 listener inport "calls"
+link l4 inport core "invokes"
+link l5 core repoport "save / load"
+link l6 core payport "charge"
+link l7 core mailport "notify"
+link l8 repo repoport "implements" dashed
+link l9 payclient payport "implements" dashed
+link l10 mailer mailport "implements" dashed
+link l11 repo db "SQL"
+link l12 payclient psp "HTTPS"
+link l13 mailer smtp "SMTP"
+legend service="our code" store="data store" external="outside system" line="implements",dashed

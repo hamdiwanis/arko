@@ -1,0 +1,34 @@
+label "ML platform: training reads the offline feature store, logs runs to experiment tracking and registers models; the registry feeds online serving behind a prediction API and batch scoring, and monitoring raises drift alerts that trigger retraining"
+out ../../docs/gallery/ml-platform.svg
+node exp service "Experiment tracking" "MLflow runs"
+node offline store "Offline features" "Parquet tables"
+node train service "Training pipeline" "scheduled + on demand"
+node alerts service "Drift alerts"
+node batch service "Batch scoring" "nightly"
+node reg store "Model registry" "versions + stages"
+node mon service "Monitoring" "data + prediction drift"
+node online store logo=redis "Redis" "online features"
+node serve service "Model server" "online inference"
+node api service "Prediction API" "REST"
+node app screen "Product app"
+grid gap_x="training sets","prediction logs"
+  -        exp      -
+  offline  train    alerts
+  batch    reg      -
+  online   serve    mon
+  app      api      -
+group training service "Training" exp train
+group serving service "Serving" serve api
+link m1 offline train "training sets"
+link m2 offline batch "features"
+link m3 train exp "metrics"
+link m4 train reg "register" thick
+link m5 reg batch "load model"
+link m6 reg serve "deploy"
+link m7 online serve "features"
+link m8 app api "request"
+link m9 api serve "predict"
+link m10 serve mon "prediction logs"
+link m11 mon alerts "drift"
+link m12 alerts train "retrain"
+legend screen="client" service="our code" store="data store" line="creates",thick
