@@ -1,0 +1,21 @@
+label "A report is requested, built by a worker that exists only for that job, and announced when ready"
+out ../docs/job.svg
+
+seq numbered
+  actor u person "Analyst"
+  actor api "Reports API"
+  actor w runtime "Worker"
+  actor s store "Object store"
+  actor bus external "Event bus"
+  box "Our side" api w s
+  msg u api "ask for a report" +
+  msg api w "start" create
+  msg w s "write the file" +
+  msg s w "location" dashed -
+  note w s "kept for 30 days"
+  msg w api "done" dashed
+  msg api w "stop" destroy
+  msg api bus "report.ready" async
+  msg api u "link to the file" dashed -
+
+legend auto line="answer",dashed

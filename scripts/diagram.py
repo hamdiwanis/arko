@@ -274,7 +274,7 @@ class Diagram:
 
     def shape_size(self, form, lines):
         """(w, h) of a shape that is not a card (see shape()) and holds these lines."""
-        n = len(lines); th = 14 * n; tw = max([text_width(t, 12, n > 1 and i == 0) for i, t in enumerate(lines)] or [0]); up = lambda v: math.ceil(v / 10) * 10
+        n = len(lines); th = 14 * n; tw = max([text_width(t, 12, (n > 1 or self.shape_bold) and i == 0) for i, t in enumerate(lines)] or [0]); up = lambda v: math.ceil(v / 10) * 10
         if form == "choice": return 26, 26
         if form == "bar": return 60, 8
         if form == "diamond": return max(60, up((tw + 10) / (1 - th / (th + 30)))), th + 30      # the text's rectangle fits inside the rhombus
@@ -289,13 +289,33 @@ class Diagram:
         if form == "image": return max(64, up(tw + 8)), 54 + th if lines else 48
         return up(tw + 8), th + 6                                                              # text: the words alone
 
+    shape_bold = False       # True in a style whose shapes carry their name in bold, as its cards do
+    corner = 0               # the radius of a shape's corners: 0 leaves them sharp
+
+    def _poly(self, pts):
+        """The path of a closed polygon, its corners rounded by self.corner."""
+        if not self.corner: return "M" + " L".join(f"{a:.1f},{b:.1f}" for a, b in pts) + " Z"
+        d = []
+        for i, v in enumerate(pts):
+            a, b = pts[i - 1], pts[(i + 1) % len(pts)]; la, lb = math.dist(a, v), math.dist(b, v); r = min(self.corner, la / 2, lb / 2)
+            p, q = (v[0] + (a[0] - v[0]) * r / la, v[1] + (a[1] - v[1]) * r / la), (v[0] + (b[0] - v[0]) * r / lb, v[1] + (b[1] - v[1]) * r / lb)
+            d.append(f"{'L' if d else 'M'}{p[0]:.1f},{p[1]:.1f} Q{v[0]:.1f},{v[1]:.1f} {q[0]:.1f},{q[1]:.1f}")
+        return " ".join(d) + " Z"
+
+    def _paint(self, form, kind):
+        """(the attributes that paint a shape's outline, its stroke colour). A style changes how shapes look here."""
+        fill, stroke = self._tone(kind)
+        return f'fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round"', stroke
+
+    def _shape_text(self, x, y, lines):
+        return self._text(x, y, lines, bold_first=len(lines) > 1)
+
     def shape(self, id, form, x, y, w, h, lines, kind="neutral", image=None):
         """A node that is not a card, in the rectangle given. form: diamond (a decision), choice (a small empty one),
         hexagon, circle, parallelogram, cloud, document, queue, bar (a fork or join), note, code, text (words alone),
         image (image: a data: or other URL, its name underneath). link() ends arrows on the outline, not the rectangle."""
-        fill, stroke = self._tone(kind); cx, cy = x + w / 2, y + h / 2; n = len(lines); P = None; tx, ty = cx, cy
-        sw = f'fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round"'
-        pd = lambda pts: "M" + " L".join(f"{a:.1f},{b:.1f}" for a, b in pts) + " Z"
+        sw, stroke = self._paint(form, kind); cx, cy = x + w / 2, y + h / 2; n = len(lines); P = None; tx, ty = cx, cy
+        pd = self._poly; r = self.corner
         ring = lambda rx, ry, k: [(cx + rx * math.cos(2 * math.pi * i / k), cy + ry * math.sin(2 * math.pi * i / k)) for i in range(k)]
         if form in ("diamond", "choice"): P = [(cx, y), (x + w, cy), (cx, y + h), (x, cy)]; g = f'<path d="{pd(P)}" {sw}/>'
         elif form == "hexagon": P = [(x + 14, y), (x + w - 14, y), (x + w, cy), (x + w - 14, y + h), (x + 14, y + h), (x, cy)]; g = f'<path d="{pd(P)}" {sw}/>'
@@ -306,7 +326,8 @@ class Diagram:
             g = (f'<path d="M{pts[0][0]:.1f},{pts[0][1]:.1f}' + "".join(f" A{math.dist(a, b) * 0.62:.1f},{math.dist(a, b) * 0.62:.1f} 0 0 1 {b[0]:.1f},{b[1]:.1f}" for a, b in zip(pts, pts[1:] + pts[:1])) + f' Z" {sw}/>')
         elif form == "document":
             P = [(x, y), (x + w, y), (x + w, y + h - 8), (x, y + h - 8)]; ty = cy - 4
-            g = f'<path d="M{x},{y} H{x + w} V{y + h - 8} Q{x + w * 0.75:.1f},{y + h - 18} {cx:.1f},{y + h - 8} T{x},{y + h - 8} Z" {sw}/>'
+            top = f"M{x},{y + r} Q{x},{y} {x + r},{y} H{x + w - r} Q{x + w},{y} {x + w},{y + r}" if r else f"M{x},{y} H{x + w}"
+            g = f'<path d="{top} V{y + h - 8} Q{x + w * 0.75:.1f},{y + h - 18} {cx:.1f},{y + h - 8} T{x},{y + h - 8} Z" {sw}/>'
         elif form == "queue":                                # a pipe lying on its side
             tx = cx - 4
             g = (f'<path d="M{x + 8},{y} H{x + w - 8} a8,{h / 2} 0 0 1 0,{h} H{x + 8} a8,{h / 2} 0 0 1 0,-{h} Z" {sw}/>'
@@ -317,10 +338,10 @@ class Diagram:
                  + self._text(cx, cy, lines, size=11, lh=13)); lines = []
         elif form == "code":
             g = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{self.group_fill}" stroke="{self.group_stroke}"/>'
-                 f'<g font-family="{MONO}" xml:space="preserve">' + self._text(x + 11, cy, lines, size=11, anchor="start", lh=14, rich=False) + '</g>'); lines = []
+                 f'<g font-family="{MONO}">' + self._text(x + 11, cy, lines, size=11, anchor="start", lh=14, rich=False).replace("<text ", '<text xml:space="preserve" ') + '</g>'); lines = []     # xml:space on each text: browsers do not inherit it from the group
         elif form == "image": g = f'<image x="{cx - 24}" y="{y}" width="48" height="48" preserveAspectRatio="xMidYMid meet" href="{esc(image or "")}"/>'; ty = y + 54 + 7 * n
         else: g = ""
-        self.draw[id] = g + (self._text(tx, ty, lines, bold_first=n > 1) if lines else "")
+        self.draw[id] = g + (self._shape_text(tx, ty, lines) if lines else "")
         self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
         if P: self.outline[id] = P
 
@@ -1005,7 +1026,9 @@ class Diagram:
         if i not in self.look and i not in self.info: return svg
         o = self.look.get(i, {}); href, tip = self.info.get(i, (None, None))
         if o.get("fill"): svg = re.sub(r'fill="[^"]*"', f'fill="{o["fill"]}"', svg, 1)                  # the first shape of a drawing is its body
-        if o.get("stroke"): svg = re.sub(r'stroke="[^"]*"', f'stroke="{o["stroke"]}"', svg, 1)
+        if o.get("stroke"):                                                                           # and every line drawn in the body's border colour
+            first = re.search(r'stroke="[^"]*"', svg)
+            if first: svg = svg.replace(first.group(0), f'stroke="{o["stroke"]}"')
         if o.get("ink"): svg = re.sub(r'(<text [^>]*?fill=")[^"]*', lambda m: m.group(1) + o["ink"], svg)
         t = f"<title>{esc(tip)}</title>" if tip else ""; op = f' opacity="{o["opacity"]}"' if o.get("opacity") else ""
         if href: return f'<a href="{esc(href)}" target="_top"{op}>{t}{svg}</a>'

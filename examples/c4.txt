@@ -1,0 +1,30 @@
+label "C4 container view of an online shop: a customer and a support agent use two apps on one API, which keeps orders in PostgreSQL and hands payment and mail to outside systems"
+out ../docs/c4.svg
+
+node customer person "Customer" "buys online"
+node agent person "Support agent" "answers tickets"
+node web screen "Web shop" "React, in the browser"
+node admin screen "Back office" "internal web app"
+node api "Shop API" "orders, stock, accounts"
+node db store logo=postgresql "PostgreSQL" "orders and accounts"
+node pay external "Payment provider" "cards"
+node mail external "Mail service" "receipts"
+
+grid
+  customer agent -
+  web      admin -
+  api      api   pay
+  api      api   mail
+  db       db    -
+
+group shop service "Online shop" web admin api db
+
+link customer web "shops"
+link agent admin "works in"
+link web api "HTTPS"
+link admin api "HTTPS"
+link api db "reads, writes"
+link api pay "charges"
+link api mail "sends"
+
+legend neutral="person" screen="app" service="service" store="database" external="outside system"

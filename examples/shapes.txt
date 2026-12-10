@@ -1,0 +1,30 @@
+label "Every shape a node can take: named ones carry their name in the spec, and the four markers are dot, choice, end and bar"
+out ../docs/shapes.svg
+
+node box "box" "the default"
+node store store "store"
+node person person "person"
+node pill pill good "pill"
+node diamond diamond "diamond"
+node hexagon hexagon held "hexagon"
+node circle circle "circle"
+node para parallelogram "parallelogram"
+node cloud cloud external "cloud"
+node queue queue runtime "queue"
+node document document "document"
+node note note "note"
+node code code "code\n  as written"
+node text text "text"
+node table table "table" "id | uuid | PK" "name | text"
+node start dot
+node choice choice
+node bar bar
+node stop end
+
+grid gap_x=28 gap_y=28
+  box   store    person diamond
+  pill  hexagon  circle para
+  cloud queue    document note
+  code  table    text  start
+  code  table    choice stop
+  code  table    bar   bar

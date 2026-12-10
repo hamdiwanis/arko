@@ -110,5 +110,3 @@ but dark when the page has `class="dark"` or `data-theme="dark"` around an inlin
 
 `--png FILE` also writes a PNG to keep. `--strict` exits with 2 when the checker finds a problem. `--keep` leaves
 the spec file. `--no-png` skips the preview. `--out-dir DIR`. `--style NAME`.
-`arko.py --from-mermaid file.mmd > spec.txt` turns a Mermaid flowchart or sequence diagram into a spec to start
-from: nodes, shapes, links and groups carry over, the grid is a first guess to rearrange.
