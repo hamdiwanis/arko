@@ -6,21 +6,21 @@ node cart screen "Cart"
 node ok diamond "In stock?"
 node pay "Payments" "takes the card"
 node bank cloud external "Card network"
-node wait hexagon held "Back order"
+node hold hexagon held "Back order"
 node q queue runtime "orders"
 node inv document "Invoice"
 
 grid
   cart ok   pay bank
-  user wait q   inv
+  user hold q   inv
 
 link user cart "opens"
 link cart ok "checkout"
 link ok pay "yes"
-link ok wait "no"
+link ok hold "no"
 link pay bank "charge" both
 link pay q "paid"
-link wait q "when restocked" dashed
+link hold q "when restocked" dashed
 link q inv "renders"
 
 legend screen="client" service="our code" runtime="queue" external="outside" held="waiting" line="later",dashed

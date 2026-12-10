@@ -1,13 +1,13 @@
 label "Where an outage hits: the queue is down, so the two services that publish to it are degraded, and each node links to its runbook"
 out ../docs/highlight.svg
 
-class down fill=#FEE2E2 stroke=#DC2626 ink=#7F1D1D
-class slow fill=#FEF3C7 stroke=#D97706 orders billing
+class down fill="#FEE2E2" stroke="#DC2626" ink="#7F1D1D"
+class slow fill="#FEF3C7" stroke="#D97706" orders billing
 
-node web screen "Web app" href=https://example.com/runbooks/web
+node web screen "Web app" href="https://example.com/web"
 node orders "Orders" "**degraded**" tip="Publishes order.placed"
 node billing "Billing" "**degraded**" tip="Publishes invoice.paid"
-node q queue "events" class=down tip="Down since 09:12" href=https://example.com/runbooks/queue
+node q queue "events" class=down tip="Down since 09:12" href="https://example.com/queue"
 node search "Search" "not affected" opacity=0.45
 node mail external "Mail" "*waiting*"
 
