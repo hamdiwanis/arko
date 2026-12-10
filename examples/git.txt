@@ -1,0 +1,14 @@
+label "Two branches off main, one merged back"
+out ../docs/git.svg
+
+git
+  commit "init"
+  commit "parser"
+  branch shapes
+  commit "diamond"
+  commit "person"
+  checkout main
+  commit "fix"
+  merge shapes "v1.2"
+  branch docs
+  commit "guide"

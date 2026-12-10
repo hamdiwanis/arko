@@ -1,7 +1,7 @@
 """The Aurora style: white cards with a gradient icon chip, hairline borders, arrow labels on pills.
-Loaded by Diagram(..., style="aurora"). See references/style-aurora.md for how to size and use it."""
-import html, math
-from diagram import Diagram, text_width, logo_svg
+Loaded by Diagram(..., style="aurora"); every call is the same as in the classic style."""
+import math
+from diagram import Diagram, esc, text_width, logo_svg, person_svg, rich
 
 # kind -> (gradient start, gradient end, pale tint for state pills)
 KINDS = {
@@ -48,13 +48,19 @@ class Style(Diagram):
     card, edge_c, ext_c, panel, panel_c, sub, pill_ink, title_c, chip, chip_ink, shadow = (
         "#FFFFFF", "#E2E8F0", "#CBD5E1", "#F8FAFC", "#E2E8F0", "#5B6478", "#334155", "#475569", "#E0E7FF", "#3730A3", ("#1E1B4B", 0.10))
 
+    group_fill = property(lambda self: self.panel); group_stroke = property(lambda self: self.panel_c)      # the names the shared drawing code asks for
+    table_head = (36, 49)
+
+    def _tone(self, kind):
+        a, b, tint = self.pal[kind]; return tint, b
+
     def _lines(self, x, y, lines, size=12, anchor="start", lh=15, bold_first=True, fill=None, sub=True):
         sub = self.sub if sub is True else sub
         y0 = y - (len(lines) - 1) * lh / 2; out = []
         for i, t in enumerate(lines):
             col = (fill or self.ink) if i == 0 or not sub else sub
             w = ' font-weight="600"' if bold_first and i == 0 else ''
-            out.append(f'<text x="{x:.1f}" y="{y0 + i * lh:.1f}" font-size="{size}" text-anchor="{anchor}" dominant-baseline="middle" fill="{col}"{w}>{html.escape(t)}</text>')
+            out.append(f'<text x="{x:.1f}" y="{y0 + i * lh:.1f}" font-size="{size}" text-anchor="{anchor}" dominant-baseline="middle" fill="{col}"{w}>{rich(t)}</text>')
         return "".join(out)
 
     def size(self, lines, logo=None, pill=False, tall=False):
@@ -62,7 +68,7 @@ class Style(Diagram):
         h = {1: 36, 2: 56}.get(len(lines), 15 * len(lines) + 26); big = tall or h >= 52      # a card 52px or taller carries the big icon chip
         return math.ceil((max(text_width(t, 12, i == 0) for i, t in enumerate(lines)) + (58 if big else 42)) / 2) * 2, h
 
-    def _card(self, id, x, y, w, h, lines, kind, logo):
+    def _card(self, id, x, y, w, h, lines, kind, logo, person=False):
         w, h = self._wh(w, h, lines); cy = y + h / 2; need = max(text_width(t, 12, i == 0) for i, t in enumerate(lines))
         cs = 30 if h >= 52 and w >= need + 57 else 20; cx0 = x + (10 if cs == 30 else 7); tx = cx0 + cs + (9 if cs == 30 else 7)   # the big chip only where the text still fits
         for i, t in enumerate(lines):
@@ -73,13 +79,14 @@ class Style(Diagram):
             self.problems.append(f"text overflow: {len(lines)} lines in {id} need about {len(lines) * 15 + 12}px, the card is {h}px high")
         ext = kind == "external"; dash = ' stroke-dasharray="5 4"' if ext else ''
         g = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{min(12, h / 2.6):.0f}" fill="{self.card}" stroke="{self.ext_c if ext else self.edge_c}" stroke-width="1.2"{dash} filter="url(#card)"/>'
-             f'<rect x="{cx0}" y="{cy - cs / 2}" width="{cs}" height="{cs}" rx="{cs * 0.3:.0f}" fill="url(#g-{kind})"/>')
-        g += logo_svg(logo, cx0 + cs * 0.2, cy - cs * 0.3, cs * 0.6, "#FFFFFF") if logo else _glyph(kind, cx0 + cs / 2, cy, cs * 0.8)
+             f'<rect x="{cx0}" y="{cy - cs / 2}" width="{cs}" height="{cs}" rx="{cs * (0.5 if person else 0.3):.0f}" fill="url(#g-{kind})"/>')
+        if person: g += person_svg(cx0 + cs * 0.14, cy - cs * 0.36, cs * 0.72, "#FFFFFF")                 # a person's chip is round
+        else: g += logo_svg(logo, cx0 + cs * 0.2, cy - cs * 0.3, cs * 0.6, "#FFFFFF") if logo else _glyph(kind, cx0 + cs / 2, cy, cs * 0.8)
         self.draw[id] = g + self._lines(tx, cy, lines)
         self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
 
-    def box(self, id, x, y, w, h, lines, kind="service", pill=False, bold_first=None, logo=None):
-        if not pill: return self._card(id, x, y, w, h, lines, kind, logo)
+    def box(self, id, x, y, w, h, lines, kind="service", pill=False, bold_first=None, logo=None, person=False):
+        if not pill: return self._card(id, x, y, w, h, lines, kind, logo, person)
         a, b, tint = self.pal[kind]; w, h = self._wh(w, h, lines, pill=True)
         self._fit(id, lines, w, h, False)
         self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{h / 2}" fill="{tint}" stroke="{b}" stroke-width="1.5"/>'
@@ -89,9 +96,17 @@ class Style(Diagram):
     def store(self, id, x, y, w, h, lines, kind="store", logo=None):
         self._card(id, x, y, w, h, lines, kind, logo)
 
+    def table(self, id, x, y, w, h, lines, kind="store"):
+        rows, cols, tw, h = self._table(lines); w = max(w or 0, tw); H = self.table_head[0]
+        self.draw[id] = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{self.card}" stroke="{self.edge_c}" stroke-width="1.2" filter="url(#card)"/>'
+                         f'<rect x="{x + 8}" y="{y + H / 2 - 10}" width="20" height="20" rx="6" fill="url(#g-{kind})"/>' + _glyph(kind, x + 18, y + H / 2, 16)
+                         + self._lines(x + 35, y + H / 2, [lines[0]]) + f'<line x1="{x}" y1="{y + H}" x2="{x + w}" y2="{y + H}" stroke="{self.edge_c}"/>'
+                         + self._table_rows(x, y + H, w, rows, cols, self.edge_c))
+        self.rect[id] = (x, y, w, h); self.order.append(("n", id)); self._kind(id, kind)
+
     def group(self, id, x, y, w, h, label, kind=None):
         col = self.pal[kind][0 if self.card != "#FFFFFF" else 1] if kind else self.title_c
-        lab = f'<text x="{x + 14}" y="{y + 20}" font-size="11.5" font-weight="700" letter-spacing="0.2" fill="{col}">{html.escape(label)}</text>'
+        lab = f'<text x="{x + 14}" y="{y + 20}" font-size="11.5" font-weight="700" letter-spacing="0.2" fill="{col}">{esc(label)}</text>'
         self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{self.panel}" stroke="{self.panel_c}" stroke-width="1"/>' + lab
         self.groupdraw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="none" stroke="#94A3B8" stroke-width="1.2"/>' + lab
         self.labels.append((id, x + 8, y + 9, x + 24 + text_width(label, 11.5, True), y + 26))      # a little wider, so an arrow brushing the title is reported
@@ -101,41 +116,29 @@ class Style(Diagram):
         tw = text_width(label, 11, True) + 16
         self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{self.panel}" stroke="{self.panel_c}"/>'
         self.draw[id + "/title"] = (f'<rect x="{x + 8}" y="{y + 7}" width="{tw:.0f}" height="20" rx="10" fill="{self.chip}"/>'
-                                    f'<text x="{x + 16}" y="{y + 21}" font-size="11" font-weight="600" fill="{self.chip_ink}">{html.escape(label)}</text>')
+                                    f'<text x="{x + 16}" y="{y + 21}" font-size="11" font-weight="600" fill="{self.chip_ink}">{esc(label)}</text>')
         self.labels.append((id, x + 8, y + 7, x + 8 + tw, y + 27))
         self.grp[id] = (x, y, w, h); self.order += [("n", id), ("n", id + "/title")]
 
     def _edge(self, id, color=None, flow=False):
         e = self.edges[id]; pts = e["pts"]; color = color or e["color"]
         if e["thick"] and not flow and color == self.line: color = self.thick_c
-        (xa, ya), (xb, yb) = pts[-2], pts[-1]
-        ang = math.atan2(yb - ya, xb - xa); L, Wd = (9, 4.2) if e.get("head", True) else (0, 0)
-        bx, by = xb - L * math.cos(ang), yb - L * math.sin(ang)
-        p1 = (bx - Wd * math.sin(ang), by + Wd * math.cos(ang)); p2 = (bx + Wd * math.sin(ang), by - Wd * math.cos(ang))
-        body = pts[:-1] + [(bx, by)]
-        d = f"M{body[0][0]:.1f},{body[0][1]:.1f}"
-        for i in range(1, len(body)):
-            x, y = body[i]
-            if i < len(body) - 1:
-                px, py = body[i - 1]; nx, ny = body[i + 1]
-                l1 = math.hypot(x - px, y - py) or 1; l2 = math.hypot(nx - x, ny - y) or 1; r = min(12, l1 / 2, l2 / 2)
-                d += f" L{x - (x - px) / l1 * r:.1f},{y - (y - py) / l1 * r:.1f} Q{x:.1f},{y:.1f} {x + (nx - x) / l2 * r:.1f},{y + (ny - y) / l2 * r:.1f}"
-            else:
-                d += f" L{x:.1f},{y:.1f}"
+        d, heads = self._arrow(e, color, 12)
         sw = 3 if e["thick"] else (2.4 if flow else 1.6)
         da = ' stroke-dasharray="7 5"' if flow else (' stroke-dasharray="5 4"' if e["dashed"] else "")
         an = '<animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.9s" repeatCount="indefinite"/>' if flow else ""
-        g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"{da}>{an}</path>'
-        if L: g += f'<polygon points="{xb:.1f},{yb:.1f} {p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}" fill="{color}"/>'
-        if not flow:                                          # a port where the arrow leaves; a line without a head has one at each end
-            g += "".join(f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="2.8" fill="{self.card}" stroke="{color}" stroke-width="1.4"/>' for p in (pts[:1] if L else (pts[0], pts[-1])))
+        g = f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"{da}>{an}</path>' + heads
+        if not flow:                                          # a port at each end that carries no head
+            bare = lambda h: not h or h == "none"
+            g += "".join(f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="2.8" fill="{self.card}" stroke="{color}" stroke-width="1.4"/>'
+                         for p, h in ((pts[0], e.get("tail")), (pts[-1], e.get("head", True))) if bare(h))
         if e["label"]:
             lines = e["label"] if isinstance(e["label"], list) else [e["label"]]
             tw = max(text_width(s, 11, True) for s in lines) + 14; th = len(lines) * 13 + 7; ax, ay = e["at"]
             px = ax - 7 if e["anchor"] == "start" else ax - tw + 7 if e["anchor"] == "end" else ax - tw / 2
             g += f'<rect x="{px:.1f}" y="{ay - th / 2:.1f}" width="{tw:.1f}" height="{th}" rx="{th / 2 if len(lines) == 1 else 7}" fill="{self.card}" stroke="{self.edge_c}"/>'
             g += self._lines(ax, ay, lines, size=11, anchor=e["anchor"], lh=13, bold_first=False, fill=self.pill_ink, sub=None)
-        return g
+        return g + self._near(e)
 
     def legend(self, x=None, y=None, kinds=(), lines=()):
         x, y = self._below(x, y); g = []

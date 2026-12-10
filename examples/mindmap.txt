@@ -1,0 +1,18 @@
+label "What Arko draws, as a mind map"
+out ../docs/mindmap.svg
+
+mindmap
+  "Arko"
+    "Architecture"
+      "groups"
+      "logos"
+    "Flows"
+      "decisions"
+      "people"
+    "Sequences"
+      "notes"
+      "busy bars"
+    "Data models"
+    "Checks"
+      "crossings"
+      "overflow"
