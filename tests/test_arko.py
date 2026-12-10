@@ -57,7 +57,7 @@ FLOW = 'node a "A"\nnode b store "B"\ngrid\n  a b\n'
 
 class Docs(Case):
     def test_examples_draw_the_committed_pictures(self):
-        specs = [os.path.join(ROOT, "examples", n + ".txt") for n in "assistant architecture states sequence flow model mindmap timeline kanban git".split()]
+        specs = [os.path.join(ROOT, "examples", n + ".txt") for n in "assistant architecture states sequence flow shapes model c4 job highlight mindmap timeline kanban git".split()]
         specs += sorted(glob.glob(os.path.join(ROOT, "examples", "gallery", "*.txt")))
         self.assertGreaterEqual(len(specs), 22)
         for spec in specs:
@@ -216,16 +216,6 @@ class Features(Case):
         self.write("logos/bad.svg", "<svg/>") if os.makedirs(self.path("logos")) is None else None
         self.refused('node a logo=bad "Bad"\ngrid\n  a\n', "path")
 
-    def test_mermaid_import(self):
-        flow = self.write("f.mmd", "flowchart LR\n  A[Web] --> B{Valid?}\n  B -->|yes| C[(Orders)]\n  B -.->|no| D([Rejected])\n  subgraph Core\n    B\n    C\n  end\n")
-        r = arko("--from-mermaid", flow); self.assertEqual(r.returncode, 0, r.stderr)
-        for line in ('node A "Web"', "diamond", "store", "group", "dashed"): self.assertIn(line, r.stdout)
-        self.draw(r.stdout, name="f")
-        seq = self.write("s.mmd", "sequenceDiagram\n  autonumber\n  participant W as Web\n  actor U as User\n  U->>+W: ask\n  Note over W: thinks\n  alt fine\n    W-->>-U: answer\n  else broken\n    W--)U: sorry\n  end\n")
-        r = arko("--from-mermaid", seq); self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("seq numbered", r.stdout); self.draw(r.stdout, name="s")
-        r = arko("--from-mermaid", self.write("p.mmd", "pie\n  \"a\": 1\n")); self.assertEqual(r.returncode, 1); self.assertIn("flowchart", r.stderr)
-
 
 class Mistakes(Case):
     def test_comment_after_a_quote(self):
@@ -266,7 +256,8 @@ class Mistakes(Case):
 
     def test_version_and_usage(self):
         r = arko("--version"); self.assertRegex(r.stdout.strip(), r"^arko \d+\.\d+\.\d+$")
-        r = arko(); self.assertIn("--from-mermaid", r.stdout + r.stderr)
+        r = arko(); self.assertIn("--strict", r.stdout + r.stderr)
+        r = arko("--from-mermaid", "x.mmd"); self.assertEqual(r.returncode, 1)
 
 
 if __name__ == "__main__":

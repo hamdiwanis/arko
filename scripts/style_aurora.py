@@ -54,6 +54,20 @@ class Style(Diagram):
     def _tone(self, kind):
         a, b, tint = self.pal[kind]; return tint, b
 
+    shape_bold = True
+    corner = 5
+
+    def _paint(self, form, kind):
+        """A shape is a card cut to its outline: the card's surface, border and shadow, the kind's colour on the border."""
+        a, b, tint = self.pal[kind]; soft = 'stroke-linejoin="round" filter="url(#card)"'
+        if form == "note": return f'fill="{tint}" stroke="{b}" stroke-width="1.2" {soft}', b
+        if kind == "external": return f'fill="{self.card}" stroke="{self.ext_c}" stroke-width="1.2" stroke-dasharray="5 4" {soft}', self.ext_c
+        stroke = self.ext_c if kind == "neutral" else f"url(#g-{kind})"      # no chip to hold the eye, so a border a shade firmer than a card's
+        return f'fill="{self.card}" stroke="{stroke}" stroke-width="{1.2 if kind == "neutral" else 1.5}" {soft}', stroke
+
+    def _shape_text(self, x, y, lines):
+        return self._lines(x, y, lines, anchor="middle")
+
     def _lines(self, x, y, lines, size=12, anchor="start", lh=15, bold_first=True, fill=None, sub=True):
         sub = self.sub if sub is True else sub
         y0 = y - (len(lines) - 1) * lh / 2; out = []

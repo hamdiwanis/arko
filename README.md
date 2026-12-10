@@ -9,6 +9,17 @@ catches crossings and overflow before you see them, and the result fits a docume
 
 No layout engine and no dependencies: Claude writes a short spec, one Python script draws it.
 
+| It draws | With |
+|---|---|
+| [Architecture](#compact-readable-layouts) and [C4](#c4-views) | cards, groups, logos, people, outside systems |
+| [Flows](#flows-and-every-shape) | decisions, queues, documents, clouds, notes: twenty shapes in all |
+| [State machines](#state-machines) | states, start and end markers, choices, forks and joins |
+| [Sequence diagrams](#sequence-diagrams) | notes, busy bars, alternatives, numbering, created and destroyed actors |
+| [Data models and classes](#data-models-and-classes) | tables, crow's feet, inheritance, composition, texts at each end |
+| [Mind maps, timelines, boards, git graphs](#mind-maps-timelines-boards-and-git-graphs) | a few indented lines each |
+| [Animated walkthroughs](#animated-walkthroughs) | one step at a time, with a caption |
+| [Six styles](#light-and-dark-in-one-file-and-six-styles) | light and dark in one file, print greys, hand-drawn |
+
 ## Install
 
 ```bash
@@ -101,18 +112,60 @@ a group it is not part of, needless bends and detours, and a canvas that is too 
 in the spec itself (a misspelt kind or option, an id declared twice or never declared) stops the run with its
 line number and the closest word it knows. `--strict` makes a problem a failing exit code, for a build.
 
-### Flows, state machines and sequence diagrams
+### Flows, and every shape
 
-A flow has decisions, people, queues, documents and outside systems, each with its own shape.
+A flow has decisions, people, queues, documents and outside systems, each with its own shape. Shapes are
+cards cut to another outline: the same surface, border and shadow, so they sit with the cards beside them.
 
 <img src="docs/flow.svg" width="100%" alt="Order flow with a decision, a person, a queue, a document and a cloud">
 
+```
+node ok diamond "In stock?"
+node wait hexagon held "Back order"
+node q queue runtime "orders"
+node inv document "Invoice"
+node bank cloud external "Card network"
+link ok pay "yes"
+link pay bank "charge" both
+```
+
+<img src="docs/shapes.svg" width="620" alt="Every shape: box, store, person, diamond, pill, hexagon, circle, parallelogram, cloud, queue, document, note, code, table, text and the four markers">
+
+### State machines
+
+Pills for states, coloured by how they end, with a start marker, an end marker, and `choice` and `bar`
+nodes for branches, forks and joins.
+
 ![State machine](docs/states.svg)
 
-A sequence diagram is the actors, then the messages in order, with notes, busy bars, alternatives, numbered
-messages and actors that are created or destroyed on the way.
+### Sequence diagrams
 
-<img src="docs/sequence.svg" width="680" alt="Sequence diagram">
+A sequence diagram is the actors, then the messages in order.
+
+<img src="docs/sequence.svg" width="680" alt="Sequence diagram with a busy bar, a note and two alternatives">
+
+Messages can be numbered, an actor can be a person, appear when it is created and end when it is destroyed,
+a bar shows when an actor is busy, and a box gathers the actors on one side.
+
+```
+seq numbered
+  box "Our side" api w s
+  msg u api "ask for a report" +          # + : the API is busy from here
+  msg api w "start" create                # the worker appears here
+  note w s "kept for 30 days"
+  msg api w "stop" destroy                # and ends here
+  msg api bus "report.ready" async        # the sender does not wait
+  msg api u "link to the file" dashed -   # - : the API's bar ends
+```
+
+<img src="docs/job.svg" width="690" alt="Numbered sequence diagram: a worker is created for a job and destroyed after it">
+
+### C4 views
+
+A C4 diagram needs nothing of its own: `person` nodes, a second line on each container, a group for the
+boundary, kind `external` for what is not yours.
+
+<img src="docs/c4.svg" width="700" alt="C4 container view of an online shop">
 
 ### Data models and classes
 
@@ -143,6 +196,8 @@ mindmap                 timeline                              git
 
 <img src="docs/git.svg" width="100%" alt="Git graph: two branches off main, one merged back">
 
+Their nodes have ids (`n1`, `t1_2`, `k2_1`, `c4` ...), so a `link`, a `class` or a `legend` can follow the block.
+
 ### Animated walkthroughs
 
 When there is an order to follow, the skill also writes an animated SVG: the whole picture first, then
@@ -169,12 +224,29 @@ on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic`, `dark`
 `sketch` (hand-drawn). A style is one line of the spec: the guide Claude reads is the same whichever you use,
 and it never opens the style files. `direction rtl` mirrors a diagram for right-to-left readers.
 
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>sketch</b><br><a href="docs/architecture-sketch.svg"><img src="docs/architecture-sketch.svg" alt="The architecture diagram in the sketch style"></a></td>
+    <td width="50%" valign="top"><b>mono</b><br><a href="docs/architecture-mono.svg"><img src="docs/architecture-mono.svg" alt="The architecture diagram in the mono style"></a></td>
+  </tr>
+</table>
+
 ### Links, tooltips and a colour of its own
 
 A node takes `href=` and `tip=`, which work where the SVG is inline in a page or opened by itself (not through
 `<img>`), and `fill=`, `stroke=`, `ink=` or `opacity=` to point one thing out. `class hot fill=#FEE2E2 api db*`
 names a look and the nodes that wear it. Text takes `**bold**`, `*italic*` and `` `code` ``; `set` and `include`
 share a name or a file of lines between specs.
+
+```
+class down fill=#FEE2E2 stroke=#DC2626 ink=#7F1D1D
+class slow fill=#FEF3C7 stroke=#D97706 orders billing        # the nodes that wear it; db* matches by pattern
+node q queue "events" class=down tip="Down since 09:12" href=https://example.com/runbooks/queue
+node orders "Orders" "**degraded**" tip="Publishes order.placed"
+node search "Search" "not affected" opacity=0.45
+```
+
+<img src="docs/highlight.svg" width="546" alt="An outage: the queue in red, two degraded services in amber, an unaffected one faded">
 
 ### Technology logos, only where they are true
 
@@ -235,10 +307,6 @@ python3 scripts/arko.py spec.txt
 
 This writes `spec.svg` with the spec inside it and removes `spec.txt` once the check is clean
 (`--keep` leaves it). `--png out.png` also writes a PNG to keep.
-
-**From Mermaid**: `python3 scripts/arko.py --from-mermaid flow.mmd > spec.txt` turns a Mermaid flowchart or
-sequence diagram into a spec. Nodes, shapes, links and groups carry over; the grid is a first guess, since
-placing things on purpose is the point, so expect to move a few cells.
 
 The format is described in [SKILL.md](SKILL.md), the page Claude reads every time, and
 [REFERENCE.md](REFERENCE.md), which it opens only for the rarer parts. The specs in `examples/` produce every

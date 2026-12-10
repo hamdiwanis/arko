@@ -12,8 +12,7 @@ the SVG itself can be given back to redraw it.
   --style NAME      draw in this style         --out-dir DIR   write the SVG there
   --png FILE        also write a PNG to keep   --strict        exit with 2 when the checker finds a problem
   arko.py --spec diagram.svg               print the spec stored in an SVG
-  arko.py --version [SVG or folder ...]    this arko's version, and the diagrams an older one drew
-  arko.py --from-mermaid file.mmd          print a spec to start from, for a Mermaid flowchart or sequence diagram"""
+  arko.py --version [SVG or folder ...]    this arko's version, and the diagrams an older one drew"""
 
 SHAPES = ("box", "store", "pill", "dot", "end", "person", "table") + FORMS
 KINDS = ("service", "screen", "store", "external", "runtime", "good", "bad", "held", "neutral")
@@ -655,20 +654,13 @@ def main(args):
         try: stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError): pass
     kw = {}
-    for flag in ("--spec", "--from-mermaid"):
-        if flag in args:
-            args.remove(flag)
-            if len(args) != 1: sys.exit(USAGE)
-            try: s = open(args[0], encoding="utf-8-sig").read()
-            except (OSError, UnicodeDecodeError) as e: sys.exit(f"arko: {args[0]}: {e}")
-            if flag == "--spec":
-                s = stored(s)
-                if s is None: sys.exit(f"arko: {args[0]} holds no spec")
-            else:
-                import mermaid
-                try: s = mermaid.convert(s)
-                except ValueError as e: sys.exit(f"arko: {args[0]}: {e}")
-            print(s); return
+    if "--spec" in args:
+        args.remove("--spec")
+        if len(args) != 1: sys.exit(USAGE)
+        try: s = stored(open(args[0], encoding="utf-8-sig").read())
+        except (OSError, UnicodeDecodeError) as e: sys.exit(f"arko: {args[0]}: {e}")
+        if s is None: sys.exit(f"arko: {args[0]} holds no spec")
+        print(s); return
     if "--version" in args:
         args.remove("--version"); outdated(args); return
     for flag, key, value in (("--no-png", "png", False), ("--keep", "keep", True), ("--strict", "strict", True)):
