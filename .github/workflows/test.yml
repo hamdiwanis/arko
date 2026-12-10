@@ -6,8 +6,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.9", "3.13"]
+        python: ["3.10", "3.13"]     # the oldest the runner offers, and a current one; arko itself runs from 3.9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
