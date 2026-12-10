@@ -96,4 +96,4 @@ animate out-animated.svg "Title"                   # only when wanted, see below
 Data models and classes; mind map, timeline, kanban, git graph; other shapes (hexagon, circle, cloud,
 queue, document, note, code, image, choice, fork); sequence numbering, `else`, created actors; arrow
 heads, end texts, moved labels; links, tooltips and own colours on nodes; bold text; variables;
-`sketch`, `mono` and `switch` styles; right-to-left; PNG export.
+the `switch` style; right-to-left; PNG export.

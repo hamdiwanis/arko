@@ -102,8 +102,8 @@ include common.txt               # that file's lines, as if written here; the SV
 
 ## Styles and direction
 
-`style sketch` (hand-drawn), `style mono` (greys, for print), `style switch` (light and dark like the default,
-but dark when the page has `class="dark"` or `data-theme="dark"` around an inline SVG, not when the system is).
+`style switch` (light and dark like the default, but dark when the page has `class="dark"` or
+`data-theme="dark"` around an inline SVG, not when the system is).
 `direction rtl` mirrors the grid and the actors for right-to-left readers.
 
 ## Command line
