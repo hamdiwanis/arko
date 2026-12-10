@@ -75,7 +75,7 @@ a small grid. The script sizes every box to its text, sizes every gap to the lab
 draws each arrow by the simplest route. No pixel arithmetic, so a diagram usually comes out right on the
 first run, at 900px wide or less. A link's id is optional: give one only to an arrow an animation lights.
 
-```
+```bash
 node web screen "Web app" "customer, in the browser"
 node api "API service" "one or more instances"
 node redis store logo=redis "Redis" "queue and channel"
@@ -119,7 +119,7 @@ cards cut to another outline: the same surface, border and shadow, so they sit w
 
 <img src="docs/flow.svg" width="100%" alt="Order flow with a decision, a person, a queue, a document and a cloud">
 
-```
+```bash
 node ok diamond "In stock?"
 node wait hexagon held "Back order"
 node q queue runtime "orders"
@@ -147,7 +147,7 @@ A sequence diagram is the actors, then the messages in order.
 Messages can be numbered, an actor can be a person, appear when it is created and end when it is destroyed,
 a bar shows when an actor is busy, and a box gathers the actors on one side.
 
-```
+```bash
 seq numbered
   box "Our side" api w s
   msg u api "ask for a report" +          # + : the API is busy from here
@@ -178,7 +178,7 @@ methods. Arrows take crow's feet, inheritance triangles, composition diamonds an
 
 Each is a few indented lines; the script turns them into nodes, a grid and links, so the same checker runs.
 
-```
+```bash
 mindmap                 timeline                              git
   "Arko"                  at "2024" "First release"             commit "init"
     "Flows"               at "2025" "Spec files"                branch shapes
@@ -231,9 +231,9 @@ A node takes `href=` and `tip=`, which work where the SVG is inline in a page or
 names a look and the nodes that wear it. Text takes `**bold**`, `*italic*` and `` `code` ``; `set` and `include`
 share a name or a file of lines between specs.
 
-```
-class down fill=#FEE2E2 stroke=#DC2626 ink=#7F1D1D
-class slow fill=#FEF3C7 stroke=#D97706 orders billing        # the nodes that wear it; db* matches by pattern
+```bash
+class down fill="#FEE2E2" stroke="#DC2626" ink="#7F1D1D"
+class slow fill="#FEF3C7" stroke="#D97706" orders billing    # the nodes that wear it; db* matches by pattern
 node q queue "events" class=down tip="Down since 09:12" href=https://example.com/runbooks/queue
 node orders "Orders" "**degraded**" tip="Publishes order.placed"
 node search "Search" "not affected" opacity=0.45
@@ -283,7 +283,7 @@ full size; its spec is in [examples/gallery](examples/gallery).
 
 Write a spec and run it:
 
-```
+```bash
 label "A client calls an API that reads a database"
 node app screen "Web app"
 node api "API" "REST"

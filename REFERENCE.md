@@ -82,7 +82,7 @@ seq numbered                     # numbers the messages
 
 On any node or actor: `href=https://example.com/api` and `tip="Owned by payments"` (they work where the SVG is
 inline in a page or opened by itself, not through `<img>`); `fill=#FEE2E2 stroke=#DC2626 ink=#7F1D1D opacity=0.5`
-for its own colours. Colour still means kind: use own colours for one thing to point out, with a legend line.
+for its own colours, with or without quotes. Colour still means kind: use own colours for one thing to point out, with a legend line.
 
 ```
 class hot fill=#FEE2E2 stroke=#DC2626 api db*     # a named look, then the ids it dresses (* matches any run of letters)

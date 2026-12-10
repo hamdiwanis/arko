@@ -172,6 +172,9 @@ class Features(Case):
         self.assertEqual(svg.count("#DC2626") > 1, True)             # the class reached api (by pattern) and c (by name)
         self.refused('node a "A" href=javascript:alert(1)\ngrid\n  a\n', "http")
         self.refused('node a "A" class=nope\ngrid\n  a\n', "nope")
+        svg = self.clean('class hot fill="#FEE2E2" a\nnode a "A"\nnode b "B" stroke="#DC2626" opacity="0.5"\ngrid\n  a b\nlink a b color="#0EA5E9"\n', name="quoted")
+        for part in ('fill="#FEE2E2"', 'stroke="#DC2626"', 'opacity="0.5"', '"#0EA5E9"'): self.assertIn(part, svg)   # quoted colours, as in the README
+        self.refused('node a "A" fill="#ZZZ"\ngrid\n  a\n', "#ZZZ")
 
     def test_text_markup(self):
         svg = self.clean('node a "**Bold** and *soft*" "`code` & <tag>"\ngrid\n  a\n')

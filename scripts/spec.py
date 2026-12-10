@@ -89,10 +89,10 @@ def unq(v):
 
 
 def looks(opts):
-    """The fill=, stroke=, ink= and opacity= of a line, checked."""
+    """The fill=, stroke=, ink= and opacity= of a line, checked. A value may be in quotes: fill="#FEE2E2"."""
     out = {}
     for k in LOOKS:
-        v = one(opts, k)
+        v = unq(one(opts, k))
         if v is None: continue
         if k == "opacity":
             if not 0 < number(v, "opacity") <= 1: raise SpecError(f"opacity is between 0 and 1, not {v}")
@@ -426,7 +426,7 @@ def parse(source):
                 if len(ends) < 2: raise SpecError('link needs FROM TO ["label"], with an ID first when an animation names it')
                 if len(ends) > 3: raise unknown("word in a link line", ends[3], FLAGS)
                 if len(texts) > 1: raise SpecError("a link has one label: write \\n inside it for a second line")
-                at = one(opts, "at"); shift = one(opts, "shift"); color = one(opts, "color")
+                at = one(opts, "at"); shift = one(opts, "shift"); color = unq(one(opts, "color"))
                 if at is not None and not re.fullmatch(r"-?[\d.]+,-?[\d.]+", at): raise SpecError(f"at= takes X,Y in pixels, not '{at}'")
                 if color and not re.fullmatch(r"#[0-9A-Fa-f]{3,8}|[A-Za-z]+", color): raise SpecError(f"color= takes a colour such as #6366F1, not '{color}'")
                 if ("line" in flags) + ("both" in flags) + ("head" in opts or "tail" in opts) > 1: raise SpecError("a link's ends are given once: by line, by both, or by head= and tail=")
