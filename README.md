@@ -18,7 +18,7 @@ No layout engine and no dependencies: Claude writes a short spec, one Python scr
 | [Data models and classes](#data-models-and-classes) | tables, crow's feet, inheritance, composition, texts at each end |
 | [Mind maps, timelines, boards, git graphs](#mind-maps-timelines-boards-and-git-graphs) | a few indented lines each |
 | [Animated walkthroughs](#animated-walkthroughs) | one step at a time, with a caption |
-| [Six styles](#light-and-dark-in-one-file-and-six-styles) | light and dark in one file, print greys, hand-drawn |
+| [Four styles](#light-and-dark-in-one-file-and-four-styles) | light and dark in one file, or with the page's theme switch |
 
 ## Install
 
@@ -215,21 +215,14 @@ python3 scripts/arko.py --spec diagram.svg > diagram.txt   # get the spec out, e
 python3 scripts/arko.py diagram.txt                        # draw diagram.svg again, the spec back inside
 ```
 
-### Light and dark in one file, and six styles
+### Light and dark in one file, and four styles
 
 By default a diagram is `aurora`, and `aurora-dark` where the reader's system or browser is set to dark: one
 SVG holds both. It follows that setting, not a site's own theme switch. For a page with a switch, `style switch`
 turns dark when the page has `class="dark"` or `data-theme="dark"` around the inline SVG; for a light page read
-on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic`, `dark`, `mono` (greys, for print) or
-`sketch` (hand-drawn). A style is one line of the spec: the guide Claude reads is the same whichever you use,
-and it never opens the style files. `direction rtl` mirrors a diagram for right-to-left readers.
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><b>sketch</b><br><a href="docs/architecture-sketch.svg"><img src="docs/architecture-sketch.svg" alt="The architecture diagram in the sketch style"></a></td>
-    <td width="50%" valign="top"><b>mono</b><br><a href="docs/architecture-mono.svg"><img src="docs/architecture-mono.svg" alt="The architecture diagram in the mono style"></a></td>
-  </tr>
-</table>
+on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic` or `dark`. A style is one line of the
+spec: the guide Claude reads is the same whichever you use, and it never opens the style files. `direction rtl`
+mirrors a diagram for right-to-left readers.
 
 ### Links, tooltips and a colour of its own
 

@@ -188,11 +188,10 @@ class Features(Case):
 
     def test_styles(self):
         spec = FLOW + 'link a b "reads"\nlegend auto\n'
-        for style in ("aurora", "aurora-dark", "classic", "dark", "mono", "sketch", "switch", "auto"):
+        for style in ("aurora", "aurora-dark", "classic", "dark", "switch", "auto"):
             svg = self.clean(f"style {style}\n" + spec, name=style)
             self.assertEqual("prefers-color-scheme" in svg, style == "auto", style)
         self.assertIn("[data-theme=dark]", read(self.path("switch.svg")))
-        self.assertIn("feTurbulence", read(self.path("sketch.svg")))
         self.refused("style neon\n" + FLOW, "neon", "aurora")
         self.clean(spec, "--style", "dark", name="flag"); self.assertIn("style dark", arko("--spec", self.path("flag.svg")).stdout)
 
