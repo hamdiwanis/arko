@@ -1,13 +1,13 @@
 ---
-name: svg-diagram
-description: Draw a diagram as a hand-laid SVG - every box and arrow placed deliberately, no crossing lines, coloured by kind of thing - using the bundled drawing script and its layout checker, optionally with a step-by-step animated version. Use when the user asks Claude to draw a diagram itself as SVG, wants a presentation-grade figure for a doc, page or slide, or asks for an animated walkthrough of an architecture, flow, state machine or sequence. Not for D2, Mermaid or PlantUML requests (those have their own tools), nor for charts of data.
+name: arko
+description: Draw a diagram as a hand-laid SVG with the bundled script and its layout checker - architecture, flow, state machine, sequence, data model, mind map or timeline, optionally animated step by step. Use when the user wants Claude to draw a diagram as SVG or a presentation-grade figure. Not for D2, Mermaid or PlantUML output, nor charts of data.
 ---
 
 # Hand-laid SVG diagrams
 
 You decide what is in the picture and which things sit next to each other; `scripts/arko.py` sizes,
-places, draws, checks and renders. Everything you need is on this page: do not read any other file of the
-skill, and do not write SVG or work out pixel positions by hand.
+places, draws, checks and renders. Read `REFERENCE.md` beside this page only for a part listed at the
+end, and no other file of the skill. Do not write SVG or work out pixel positions by hand.
 
 ## Steps
 
@@ -17,81 +17,83 @@ skill, and do not write SVG or work out pixel positions by hand.
    side, the busiest node in the middle, stores and outside systems next to the one thing that uses them.
    Two sources that share two targets cross unless a target sits between them.
 3. **Write one spec file, run it once**: `python3 <this skill>/scripts/arko.py spec.txt`. It prints the
-   size, the problems found, and the path of a preview PNG. Fix what it prints by moving a node to
-   another cell or shortening a label, never by bending an arrow. Read the PNG; if it is clean and you
-   would publish it, stop: do not run again.
-4. **Answer** with the SVG's path and a one or two sentence caption for the figure. The SVG is the whole
-   diagram: it carries its spec, and a clean run removes the spec file.
+   size, the problems found, and the path of a preview PNG. Fix problems by moving a node to another
+   cell or shortening a label, never by bending an arrow. Read the PNG; if it is clean and you would
+   publish it, stop: do not run again.
+4. **Answer** with the SVG's path and a one or two sentence caption. The SVG is the whole diagram: it
+   carries its spec, and a clean run removes the spec file.
 
 **Changing a diagram later**: `arko.py --spec diagram.svg > spec.txt`, edit, run the spec again. To
-redraw one unchanged (for instance after an update of the skill): `arko.py diagram.svg`.
+redraw one unchanged (after an update of the skill): `arko.py diagram.svg`.
 
 ## The spec
 
 ```
-label "One sentence saying what the picture shows"     # alt text, not drawn
-out out.svg                                            # relative to the spec file
-# architecture, flow, state machine: declare nodes, then give the grid
-node api service "API service" "REST"                  # id, kind, name, up to two more short lines
-node db store logo=postgresql "PostgreSQL" "orders"    # a data store
-node paid pill good "paid"                             # a state
-node start dot                                         # start marker; `node done end` is an end marker (several allowed)
-grid gap_x="REST, events",30 gap_y=44                  # optional; one value per gap, in order
-  web api    db                                        # rows of ids, indented;  - = empty cell
-  -   worker db                                        # an id repeated in neighbouring cells spans them
-group ours service "Our cluster" api worker db         # a panel around nodes, titled in its kind's colour; may nest
-link a1 web api "REST"                                 # an arrow by the simplest route; the label is optional
-link a2 api web "events" shift=10 dashed               # options go after the label
-link a3 paid paid "retry" side=r                       # a node back to itself: a loop on side t (default), b, l or r
+label "One sentence saying what the picture shows" # alt text, not drawn
+out out.svg                                        # relative to the spec file
+# architecture, flow, state machine: nodes, then the grid
+node api service "API service" "REST"              # id, kind, name, up to two more short lines
+node db store logo=postgresql "PostgreSQL" "orders"  # a data store
+node ok diamond "In stock?"                        # a decision; `node u person "Customer"` is a human
+node paid pill good "paid"                         # a state
+node start dot                                     # start marker; `node done end` is an end marker
+grid                                               # gaps fit the arrow labels by themselves
+  web api    db                                    # rows of ids, indented;  - = empty cell
+  -   worker db                                    # an id repeated in neighbouring cells spans them
+group ours service "Our cluster" api worker db     # a panel around nodes; groups may nest
+link a1 web api "REST"                             # an arrow; the id (a1) and the label are optional
+link api web "events" shift=10 dashed              # options go after the label
+link paid paid "retry" side=r                      # a node back to itself: a loop on side t (default), b, l or r
 
 # sequence diagram: instead of grid and links
 seq
-  actor b screen "Browser"
+  actor b screen "Browser"                         # actors take `person` and `logo=` as nodes do
   actor pay external "Payments"
-  actor db store logo=postgresql "PostgreSQL"          # actors take logos too
-  msg b pay "charge"
-  msg pay pay "check the card"                         # an actor's own step: a loop on its lifeline
-  frame "charge succeeds"                              # boxes the steps until `end`; alternatives are two frames
-    msg pay b "charge id" dashed                       # dashed = an answer
-    frame "first order"                                # frames nest
-      msg pay db "save"
-    end
+  msg b pay "charge" +                             # + : pay is busy from here, a bar on its lifeline
+  msg pay pay "check the card"                     # an actor's own step: a loop on its lifeline
+  note pay "retries twice"                         # over one actor; `note b pay "..."` from b to pay
+  frame "charge succeeds"                          # boxes the steps until `end`; frames nest
+    msg pay b "charge id" dashed -                 # dashed = an answer; - : pay's bar ends here
   end
 
-legend screen="client" service="our code" line="answer",dashed line="creates",thick  # line="x": solid
-animate out-animated.svg "Title"                       # only when wanted, see below
-  frame "1 · The browser asks" nodes=web,api edges=a1
+legend auto line="answer",dashed                   # auto: the kinds drawn; or name them: screen="client"
+animate out-animated.svg "Title"                   # only when wanted, see below
+  frame "1 · The browser asks" nodes=web,api edges=a1  # a link without an id is l1, l2 ...; messages m1, m2 ...
 ```
 
 - **Kinds**: `service` `screen` `store` `external` `runtime` (queues, topics, schedulers) for things;
-  `neutral` `good` `bad` `held` for states. Actors and legends use the same kinds.
-- **Gaps**: a value is the longest arrow label crossing that gap, in quotes, or a number of pixels, or
-  `-` for the default (40 across, 44 down, which holds a vertical arrow with its label beside it).
+  `neutral` `good` `bad` `held` for states.
+- **Gaps**: only to override: `grid gap_x=60 gap_y=50`, or one value per gap, `-` for the default.
 - **Link options**: `shift=-10` and `shift=10` for two arrows between the same pair (merge a third into
   one of them); `dashed` for a return or optional path; `thick` for the one arrow that creates something;
-  `line` for no direction (no head); `via=v` leaves vertically then turns once, `via=h` the reverse;
-  `at=X,Y anchor=start|middle|end` moves a label (last resort). An end may be a group id: the whole group.
-- **Two sources into one target**: put the target under or beside one source; the other arrives with `via=`.
-- **Spanning**: a box stretches over its cells, across or down; a pill stays its size.
-- **State machines**: `neutral` an ordinary state, `held` waiting or paused, `good` the successful end,
-  `bad` an end without success. Show final states by colour and legend; one `end` marker is enough.
+  `both` for a head at each end, `line` for none; `via=v` leaves vertically then turns once, `via=h` the
+  reverse. An end may be a group id.
+- **Two sources, one target**: put the target under or beside one source; the other arrives with `via=`.
+- **Spanning**: a box stretches over its cells, across or down; a pill or diamond stays its size.
+- **State machines**: `neutral` an ordinary state, `held` waiting, `good` the successful end, `bad` an
+  end without success. Show final states by colour and legend; one `end` marker is enough.
 - **Sequences**: the only layout choice is the order of the actors: put those that talk most side by side.
-  A long label widens only the gaps it crosses.
 
 ## Rules that keep it clean
 
 - **Labels are short**: a node is a name plus at most two short lines; an arrow says what flows in one to
-  three words. Detail goes in the caption. Never shorten a name the reader will search for.
-- **Width**: aim for 900px or less (the printed line tells you). Three columns of two-line nodes is about
-  the limit, so prefer more rows to more columns: put stores and outside systems below, not beside.
-- **Group titles** are one or two words.
-- **Merge identical arrows**: if every node in a group uses the same store, draw one arrow from the group.
+  three words; a group title is one or two. Detail goes in the caption. Never shorten a name the reader
+  will search for.
+- **Width**: 900px or less (the printed line tells you). Three columns of two-line nodes is about the
+  limit, so prefer more rows to more columns: stores and outside systems below, not beside.
+- **Merge identical arrows**: if every node in a group uses one store, draw one arrow from the group.
 - **Colour means kind of thing.** Add a legend when two or more kinds or line styles appear.
-- **Logos** only when a node *is* that third-party technology: `postgresql`, `redis`, `anthropic`,
-  `claude` are bundled; another comes from `https://cdn.simpleicons.org/<slug>` saved as
-  `assets/logos/<slug>.svg`. No logo is better than a guessed one.
-- **Styles**: by default light, and dark where the reader's system is. Only for a style the user names,
-  add a line `style aurora` (light only), `style aurora-dark`, `style classic` or `style dark`.
-- **Animation** only when there is an order to follow (a request through a system, an entity through its
-  states), and always beside the still, never instead of it. Four to eight frames, each lighting the
-  arrows of one step and the nodes at their ends, with a short numbered caption.
+- **Logos** only when a node *is* that third-party technology: `postgresql` `mysql` `mongodb` `redis`
+  `elasticsearch` `kafka` `rabbitmq` `nginx` `docker` `kubernetes` `github` `anthropic` `claude`; another
+  from `https://cdn.simpleicons.org/<slug>` saved as `logos/<slug>.svg` beside the spec. Never guess one.
+- **Styles**: light, and dark where the reader's system is. Only for a style the user names, add a line
+  `style aurora` (light only), `style aurora-dark`, `style classic` or `style dark`.
+- **Animation** only when there is an order to follow, and beside the still, never instead of it. Four
+  to eight frames, each lighting one step's arrows and the nodes at their ends, with a numbered caption.
+
+## In REFERENCE.md
+
+Data models and classes; mind map, timeline, kanban, git graph; other shapes (hexagon, circle, cloud,
+queue, document, note, code, image, choice, fork); sequence numbering, `else`, created actors; arrow
+heads, end texts, moved labels; links, tooltips and own colours on nodes; bold text; variables;
+`sketch`, `mono` and `switch` styles; right-to-left; PNG export; Mermaid import.

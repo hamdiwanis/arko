@@ -1,0 +1,7 @@
+label "A product's first three years"
+out ../docs/timeline.svg
+
+timeline
+  at "2024" "First release" "Aurora style"
+  at "2025" "Spec files" "One file per diagram" "Light and dark"
+  at "2026" "Shapes and notes" "Data models"

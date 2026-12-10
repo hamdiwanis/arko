@@ -1,0 +1,7 @@
+label "A small board"
+out ../docs/kanban.svg
+
+kanban
+  col "To do" "Write the guide" "Fix the build"
+  col "Doing" "New shapes"
+  col "Done" "Parser" "Checker"

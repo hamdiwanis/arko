@@ -16,8 +16,9 @@ git clone https://github.com/hamdiwanis/arko ~/.claude/skills/arko
 ```
 
 Then ask Claude for a diagram: "draw the architecture of this service as an SVG", "an animated walkthrough
-of the checkout flow", "the order state machine, in the dark style". Python 3 is all it needs. To let Claude
-look at its own drawing it uses `rsvg-convert`, or else any Chrome, Chromium or Edge on the machine.
+of the checkout flow", "the order state machine, in the dark style", "the data model of these tables".
+Python 3.9 or newer is all it needs. To let Claude look at its own drawing it uses `rsvg-convert`, or else any
+Chrome, Chromium or Edge on the machine.
 
 **Faster previews**: install `rsvg-convert`, part of librsvg. It makes the preview without starting Chrome, so
 a drawing takes about a third of the time (565 ms down to 200 ms on a Mac).
@@ -61,7 +62,7 @@ is left as it was. Get the spec out with `--spec diagram.svg > diagram.txt`, fix
 Claude only decides which things sit next to each other: it names the nodes and puts them in the cells of
 a small grid. The script sizes every box to its text, sizes every gap to the label that crosses it, and
 draws each arrow by the simplest route. No pixel arithmetic, so a diagram usually comes out right on the
-first run, at 900px wide or less.
+first run, at 900px wide or less. A link's id is optional: give one only to an arrow an animation lights.
 
 ```
 node web screen "Web app" "customer, in the browser"
@@ -87,26 +88,60 @@ link web_ws   api web "live positions" shift=10
 Every save runs `check()` and prints what it finds, so Claude fixes the drawing before handing it over:
 
 ```text
-out.svg: 1072x310px, 12 nodes, 14 arrows (13 straight, 1 bends in all), boxes cover 13%
-  3 problem(s)
+out.svg: 1072x310px, 12 nodes, 14 arrows (13 straight)
+  3 problems; look at /tmp/arko-501/out.png
   - labels of edge web_rest and edge web_ws overlap
   - edge retry passes through attempt_failed
   - canvas is 1072px wide: in an 800px column the 12px text shows at 9.0px. Aim for 900 or less, or split the diagram
 ```
 
 It reports text that overflows its box, arrows that cross or pass through a box, two arrows drawn on one
-line, arrow ends that touch nothing, overlapping boxes and labels, a node inside a group it is not part of,
-needless bends and detours, and a canvas that is too wide or mostly empty. A mistake in the spec itself (a
-misspelt kind or option, an id declared twice or never declared) stops the run with its line number and the
-closest word it knows.
+line, arrow ends that touch nothing, overlapping boxes and labels, a label over a group's title, a node inside
+a group it is not part of, needless bends and detours, and a canvas that is too wide or mostly empty. A mistake
+in the spec itself (a misspelt kind or option, an id declared twice or never declared) stops the run with its
+line number and the closest word it knows. `--strict` makes a problem a failing exit code, for a build.
 
-### State machines and sequence diagrams
+### Flows, state machines and sequence diagrams
+
+A flow has decisions, people, queues, documents and outside systems, each with its own shape.
+
+<img src="docs/flow.svg" width="100%" alt="Order flow with a decision, a person, a queue, a document and a cloud">
 
 ![State machine](docs/states.svg)
 
-A sequence diagram is the actors, then the messages in order.
+A sequence diagram is the actors, then the messages in order, with notes, busy bars, alternatives, numbered
+messages and actors that are created or destroyed on the way.
 
 <img src="docs/sequence.svg" width="680" alt="Sequence diagram">
+
+### Data models and classes
+
+A table is a title and rows of name, type and key; a class is the same with a rule between fields and
+methods. Arrows take crow's feet, inheritance triangles, composition diamonds and a small text at each end.
+
+<img src="docs/model.svg" width="660" alt="Data model of three tables, and a class with two subclasses">
+
+### Mind maps, timelines, boards and git graphs
+
+Each is a few indented lines; the script turns them into nodes, a grid and links, so the same checker runs.
+
+```
+mindmap                 timeline                              git
+  "Arko"                  at "2024" "First release"             commit "init"
+    "Flows"               at "2025" "Spec files"                branch shapes
+      "decisions"                                               commit "diamond"
+    "Checks"            kanban                                  checkout main
+                          col "To do" "Write the guide"         merge shapes "v1.2"
+```
+
+<table>
+  <tr>
+    <td width="42%" valign="top"><a href="docs/mindmap.svg"><img src="docs/mindmap.svg" alt="Mind map"></a></td>
+    <td width="58%" valign="top"><a href="docs/timeline.svg"><img src="docs/timeline.svg" alt="Timeline"></a><br><a href="docs/kanban.svg"><img src="docs/kanban.svg" alt="Kanban board"></a></td>
+  </tr>
+</table>
+
+<img src="docs/git.svg" width="100%" alt="Git graph: two branches off main, one merged back">
 
 ### Animated walkthroughs
 
@@ -125,18 +160,27 @@ python3 scripts/arko.py --spec diagram.svg > diagram.txt   # get the spec out, e
 python3 scripts/arko.py diagram.txt                        # draw diagram.svg again, the spec back inside
 ```
 
-### Light and dark in one file, and four styles
+### Light and dark in one file, and six styles
 
 By default a diagram is `aurora`, and `aurora-dark` where the reader's system or browser is set to dark: one
-SVG holds both. It follows that setting, not a site's own theme switch, so for a page with one, or a light
-page read on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic` or `dark`. A style is one
-line of the spec: the guide Claude reads is the same single page whichever you use, and it never opens the
-style files.
+SVG holds both. It follows that setting, not a site's own theme switch. For a page with a switch, `style switch`
+turns dark when the page has `class="dark"` or `data-theme="dark"` around the inline SVG; for a light page read
+on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic`, `dark`, `mono` (greys, for print) or
+`sketch` (hand-drawn). A style is one line of the spec: the guide Claude reads is the same whichever you use,
+and it never opens the style files. `direction rtl` mirrors a diagram for right-to-left readers.
+
+### Links, tooltips and a colour of its own
+
+A node takes `href=` and `tip=`, which work where the SVG is inline in a page or opened by itself (not through
+`<img>`), and `fill=`, `stroke=`, `ink=` or `opacity=` to point one thing out. `class hot fill=#FEE2E2 api db*`
+names a look and the nodes that wear it. Text takes `**bold**`, `*italic*` and `` `code` ``; `set` and `include`
+share a name or a file of lines between specs.
 
 ### Technology logos, only where they are true
 
-A node that *is* PostgreSQL or Redis can carry its logo. Your own services never get one. Four logos are
-bundled; others are fetched from [Simple Icons](https://simpleicons.org) when a diagram needs them.
+A node that *is* PostgreSQL or Redis can carry its logo. Your own services never get one. Thirteen logos are
+bundled; any other from [Simple Icons](https://simpleicons.org) goes in a `logos` folder beside the spec and
+then travels inside the SVG, so the diagram still redraws anywhere.
 
 ## Gallery
 
@@ -179,10 +223,10 @@ label "A client calls an API that reads a database"
 node app screen "Web app"
 node api "API" "REST"
 node db store logo=postgresql "PostgreSQL"
-grid gap_x="calls","reads"
+grid
   app api db
-link a app api "calls"
-link b api db "reads"
+link app api "calls"
+link api db "reads"
 ```
 
 ```bash
@@ -190,10 +234,31 @@ python3 scripts/arko.py spec.txt
 ```
 
 This writes `spec.svg` with the spec inside it and removes `spec.txt` once the check is clean
-(`--keep` leaves it).
+(`--keep` leaves it). `--png out.png` also writes a PNG to keep.
 
-The format is described in [SKILL.md](SKILL.md). The specs in `examples/` produce every picture on this
-page (`examples/build.sh`).
+**From Mermaid**: `python3 scripts/arko.py --from-mermaid flow.mmd > spec.txt` turns a Mermaid flowchart or
+sequence diagram into a spec. Nodes, shapes, links and groups carry over; the grid is a first guess, since
+placing things on purpose is the point, so expect to move a few cells.
+
+The format is described in [SKILL.md](SKILL.md), the page Claude reads every time, and
+[REFERENCE.md](REFERENCE.md), which it opens only for the rarer parts. The specs in `examples/` produce every
+picture on this page (`examples/build.sh`).
+
+## What it leaves out
+
+Arko places nothing by itself: there is no automatic layout, so a diagram of fifty nodes is the wrong job for
+it. It draws no charts of data (pie, Gantt, Sankey, XY), no LaTeX, and its links are plain `href`s, not
+scripts.
+
+## Tests
+
+```bash
+python3 -m unittest discover tests
+```
+
+The tests redraw every picture in `docs/` and compare it byte for byte, run the examples in SKILL.md, and
+draw each part of the spec language. A change to how diagrams are drawn needs a new `VERSION` in
+`scripts/diagram.py` and `examples/build.sh` run again.
 
 ## Licence
 

@@ -1,0 +1,20 @@
+label "Shop data model: a user places orders, an order has items; and two classes that extend a third"
+out ../docs/model.svg
+
+node users table "users" "id | uuid | PK" "email | text" "name | text"
+node orders table "orders" "id | uuid | PK" "user_id | uuid | FK" "total | numeric" "--" "placed_at | timestamptz"
+node items table "order_items" "order_id | uuid | FK" "sku | text" "qty | int"
+node shape table service "Shape" "+area(): float" "--" "+draw()"
+node circle table service "Circle" "-radius: float"
+node square table service "Square" "-side: float"
+
+grid gap_x=80 gap_y=40
+  users orders items
+  circle shape square
+
+link orders users "placed by" head=one tail=many
+link items orders "part of" head=one tail=many
+link circle shape head=triangle
+link square shape head=triangle
+
+legend store="table" service="class"
