@@ -2,12 +2,9 @@
 
 A Claude skill that draws diagrams as hand-laid SVG: every box and arrow is placed on purpose, a checker
 catches crossings and overflow before you see them, and the result fits a document without scrolling.
+No layout engine and no dependencies: Claude writes a short spec, one Python script draws it.
 
 <img src="docs/assistant.svg" width="100%" alt="Architecture of a support assistant: clients, an API gateway, a conversation service that calls Claude, a tool runner, Redis, PostgreSQL, a worker and an email provider">
-
-![The same diagram in four styles](docs/styles.png)
-
-No layout engine and no dependencies: Claude writes a short spec, one Python script draws it.
 
 | It draws | With |
 |---|---|
@@ -20,7 +17,7 @@ No layout engine and no dependencies: Claude writes a short spec, one Python scr
 | [Animated walkthroughs](#animated-walkthroughs) | one step at a time, with a caption |
 | [Four styles](#light-and-dark-in-one-file-and-four-styles) | light and dark in one file, or with the page's theme switch |
 
-## Install
+## Quick start
 
 ```bash
 git clone https://github.com/hamdiwanis/arko ~/.claude/skills/arko
@@ -31,8 +28,11 @@ of the checkout flow", "the order state machine, in the dark style", "the data m
 Python 3.9 or newer is all it needs. To let Claude look at its own drawing it uses `rsvg-convert`, or else any
 Chrome, Chromium or Edge on the machine.
 
-**Faster previews**: install `rsvg-convert`, part of librsvg. It makes the preview without starting Chrome, so
-a drawing takes about a third of the time (565 ms down to 200 ms on a Mac).
+<details>
+<summary><b>Faster previews</b>: install <code>rsvg-convert</code></summary>
+
+It is part of librsvg and makes the preview without starting Chrome, so a drawing takes about a third of the
+time (565 ms down to 200 ms on a Mac).
 
 | System | Command |
 |---|---|
@@ -42,31 +42,17 @@ a drawing takes about a third of the time (565 ms down to 200 ms on a Mac).
 | Arch | `sudo pacman -S librsvg` |
 | Windows | in [MSYS2](https://www.msys2.org): `pacman -S mingw-w64-ucrt-x86_64-librsvg`, then add `C:\msys64\ucrt64\bin` to `PATH` |
 
-## Update
+</details>
+
+To update, pull. Diagrams drawn before keep their look until you [redraw them](#redrawing-older-diagrams).
 
 ```bash
 git -C ~/.claude/skills/arko pull
 ```
 
-Diagrams you already have keep their look until they are drawn again. Each SVG holds its spec, so one
-command redraws it in place with the new version:
+## How it works
 
-```bash
-python3 ~/.claude/skills/arko/scripts/arko.py diagram.svg
-```
-
-Each SVG records the version of Arko that drew it (`data-arko-version` on its root). To list the diagrams in
-a folder that an older version drew, each with the command that redraws it:
-
-```bash
-python3 ~/.claude/skills/arko/scripts/arko.py --version docs
-```
-
-If the redraw stops at a line of the spec, that line has a mistake an older version let through. The SVG
-is left as it was. Get the spec out with `--spec diagram.svg > diagram.txt`, fix that line, and draw
-`diagram.txt`: it writes `diagram.svg` again.
-
-## What it does
+Claude writes a short spec, the script lays it out and checks it, and the spec travels inside the SVG.
 
 ### Compact, readable layouts
 
@@ -111,6 +97,27 @@ line, arrow ends that touch nothing, overlapping boxes and labels, a label over 
 a group it is not part of, needless bends and detours, and a canvas that is too wide or mostly empty. A mistake
 in the spec itself (a misspelt kind or option, an id declared twice or never declared) stops the run with its
 line number and the closest word it knows. `--strict` makes a problem a failing exit code, for a build.
+
+### One file per diagram
+
+The SVG carries its own source. The spec is stored inside the file, so there is nothing else to keep:
+give the SVG back and it can be edited and redrawn.
+
+```bash
+python3 scripts/arko.py --spec diagram.svg > diagram.txt   # get the spec out, edit it
+python3 scripts/arko.py diagram.txt                        # draw diagram.svg again, the spec back inside
+```
+
+## Diagram kinds
+
+Every kind is a few lines of the same spec, drawn and checked the same way.
+
+### C4 views
+
+A C4 diagram needs nothing of its own: `person` nodes, a second line on each container, a group for the
+boundary, kind `external` for what is not yours.
+
+<img src="docs/c4.svg" width="700" alt="C4 container view of an online shop">
 
 ### Flows, and every shape
 
@@ -160,13 +167,6 @@ seq numbered
 
 <img src="docs/job.svg" width="690" alt="Numbered sequence diagram: a worker is created for a job and destroyed after it">
 
-### C4 views
-
-A C4 diagram needs nothing of its own: `person` nodes, a second line on each container, a group for the
-boundary, kind `external` for what is not yours.
-
-<img src="docs/c4.svg" width="700" alt="C4 container view of an online shop">
-
 ### Data models and classes
 
 A table is a title and rows of name, type and key; a class is the same with a rule between fields and
@@ -205,15 +205,7 @@ one step at a time with a caption. It is a plain SVG file, so it plays anywhere 
 
 <img src="docs/architecture-animated.svg" width="520" alt="Animated walkthrough">
 
-### One file per diagram
-
-The SVG carries its own source. The spec is stored inside the file, so there is nothing else to keep:
-give the SVG back and it can be edited and redrawn.
-
-```bash
-python3 scripts/arko.py --spec diagram.svg > diagram.txt   # get the spec out, edit it
-python3 scripts/arko.py diagram.txt                        # draw diagram.svg again, the spec back inside
-```
+## Styles, colours and logos
 
 ### Light and dark in one file, and four styles
 
@@ -223,6 +215,8 @@ turns dark when the page has `class="dark"` or `data-theme="dark"` around the in
 on a dark system, name a fixed style: `aurora`, `aurora-dark`, `classic` or `dark`. A style is one line of the
 spec: the guide Claude reads is the same whichever you use, and it never opens the style files. `direction rtl`
 mirrors a diagram for right-to-left readers.
+
+![The same diagram in four styles](docs/styles.png)
 
 ### Links, tooltips and a colour of its own
 
@@ -304,6 +298,26 @@ This writes `spec.svg` with the spec inside it and removes `spec.txt` once the c
 The format is described in [SKILL.md](SKILL.md), the page Claude reads every time, and
 [REFERENCE.md](REFERENCE.md), which it opens only for the rarer parts. The specs in `examples/` produce every
 picture on this page (`examples/build.sh`).
+
+## Redrawing older diagrams
+
+Diagrams you already have keep their look until they are drawn again. Each SVG holds its spec, so one
+command redraws it in place with the new version:
+
+```bash
+python3 ~/.claude/skills/arko/scripts/arko.py diagram.svg
+```
+
+Each SVG records the version of Arko that drew it (`data-arko-version` on its root). To list the diagrams in
+a folder that an older version drew, each with the command that redraws it:
+
+```bash
+python3 ~/.claude/skills/arko/scripts/arko.py --version docs
+```
+
+If the redraw stops at a line of the spec, that line has a mistake an older version let through. The SVG
+is left as it was. Get the spec out with `--spec diagram.svg > diagram.txt`, fix that line, and draw
+`diagram.txt`: it writes `diagram.svg` again.
 
 ## What it leaves out
 
