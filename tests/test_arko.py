@@ -243,6 +243,10 @@ class Features(Case):
         self.clean('node t table "t" ' + " ".join(f'"row {i}"' for i in range(12)) + '\nnode a "A"\nnode b "B"\nnode c "C"\nnode d "D"\ngrid\n  t a\n  t b\n  c d\n')
         self.clean('seq\n  actor a "A"\n  actor b "B"\n  frame "a title a good deal wider than the two actors under it are"\n    msg a b "x"\n  end\n')
 
+    def test_only_used_gradients_are_stored(self):
+        svg = self.clean(FLOW); self.assertEqual(len(re.findall("<linearGradient ", svg)), 2); self.assertIn("<filter ", svg)
+        self.assertNotIn("<defs>", self.clean('node t text "only words"\nnode u text "more words"\ngrid\n  t u\n', name="w"))
+
     def test_actor_ids_are_free(self):
         svg = self.clean('seq\n  actor note1 "Notes"\n  actor frame0 "Frames"\n  msg note1 frame0 "hi"\n  note note1 "a note"\n  frame "case"\n    msg frame0 note1 "yo"\n  end\n')
         for word in ("Notes", "Frames", "a note", "case"): self.assertEqual(svg.count(f">{word}<"), 1, word)
@@ -345,6 +349,25 @@ class Mistakes(Case):
         moved = self.path("moved.svg"); shutil.move(self.path("sub/d.svg"), moved)
         before = read(moved, "rb"); r = arko("--no-png", moved); self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(read(moved, "rb"), before)
+
+    def test_many_files_at_once(self):
+        os.makedirs(self.path("one/logos")); logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>'
+        self.write("one/logos/acme.svg", logo); own = 'node a logo=acme "A"\ngrid\n  a\n'
+        a, bad, b = self.write("one/a.txt", own), self.write("bad.txt", own), self.write("b.txt", FLOW)
+        r = arko("--no-png", a, bad, b); self.assertEqual(r.returncode, 1); self.assertIn("no logo named acme", r.stderr)          # one file's logos are not the next one's
+        svgs = [self.path("one/a.svg"), self.path("b.svg")]; before = [read(p, "rb") for p in svgs]
+        for p in svgs: self.assertTrue(os.path.exists(p))
+        r = arko("--no-png", svgs[0], self.path("one/logos/acme.svg"), svgs[1]); self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("passed over", r.stderr); self.assertEqual([read(p, "rb") for p in svgs], before); self.assertEqual(read(self.path("one/logos/acme.svg")), logo)
+        r = arko("--no-png", *svgs, self.path("absent.svg")); self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(arko("--png", "x.png", *svgs).returncode, 1)
+
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "needs rsvg-convert")
+    def test_quick_preview_leaves_the_drawing_whole(self):
+        p = self.write("d.txt", FLOW); r = arko("--keep", "--png", self.path("kept.png"), p); self.assertEqual(r.returncode, 0, r.stderr)
+        shot = re.search(r"look at (.*)", r.stderr).group(1); self.addCleanup(shutil.rmtree, os.path.dirname(shot), True)
+        for png in (shot, self.path("kept.png")): self.assertEqual(read(png, "rb")[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertIn('filter="url(#', read(self.path("d.svg")))
 
     def test_version_and_usage(self):
         r = arko("--version"); self.assertRegex(r.stdout.strip(), r"^arko \d+\.\d+\.\d+$")

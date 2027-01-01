@@ -293,7 +293,8 @@ python3 scripts/arko.py spec.txt
 ```
 
 This writes `spec.svg` with the spec inside it and removes `spec.txt` once the check is clean
-(`--keep` leaves it). It writes over an SVG only when Arko drew it. `--png out.png` also writes a PNG to keep.
+(`--keep` leaves it). It writes over an SVG only when Arko drew it. `--png out.png` also writes a PNG to keep;
+the preview is for checking the layout, and with `rsvg-convert` it leaves out the cards' soft shadows to be quick.
 
 The format is described in [SKILL.md](SKILL.md), the page Claude reads every time, and
 [REFERENCE.md](REFERENCE.md), which it opens only for the rarer parts. The specs in `examples/` produce every
@@ -306,7 +307,10 @@ command redraws it in place with the new version:
 
 ```bash
 python3 ~/.claude/skills/arko/scripts/arko.py diagram.svg
+python3 ~/.claude/skills/arko/scripts/arko.py docs/*.svg      # or many at once, which is quicker
 ```
+
+With several, a mistake in one is reported and the others are still drawn; an SVG without a spec is passed over.
 
 Each SVG records the version of Arko that drew it (`data-arko-version` on its root). To list the diagrams in
 a folder that an older version drew, each with the command that redraws it:

@@ -108,5 +108,5 @@ include common.txt               # that file's lines, as if written here; the SV
 
 ## Command line
 
-`--png FILE` also writes a PNG to keep. `--strict` exits with 2 when the checker finds a problem. `--keep` leaves
+Several files may be given at once: `arko.py docs/*.svg`. `--png FILE` also writes a PNG to keep. `--strict` exits with 2 when the checker finds a problem. `--keep` leaves
 the spec file. `--no-png` skips the preview. `--out-dir DIR`. `--style NAME`.

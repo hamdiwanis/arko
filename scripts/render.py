@@ -3,13 +3,15 @@
 Uses the first of: rsvg-convert, a Chrome, Chromium or Edge on this machine (headless), macOS Quick Look."""
 import glob, os, pathlib, re, shutil, subprocess, sys, tempfile
 
-def render(src, out, width=1400):
-    """Write out (a PNG) from src (an SVG). Returns out, or None when no renderer is installed."""
-    src, out = os.path.abspath(src), os.path.abspath(out)
-    m = re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', open(src, encoding="utf-8").read()); w, h = (float(m.group(1)), float(m.group(2))) if m else (1400, 900)
+def render(src, out, width=1400, quick=False):
+    """Write out (a PNG) from src (an SVG). Returns out, or None when no renderer is installed.
+    quick: for a look at the layout only: rsvg-convert leaves out the cards' soft shadows, which take it half its time."""
+    src, out = os.path.abspath(src), os.path.abspath(out); svg = open(src, encoding="utf-8").read()
+    m = re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"', svg); w, h = (float(m.group(1)), float(m.group(2))) if m else (1400, 900)
     height = int(width * h / w) + 1
     if shutil.which("rsvg-convert"):
-        if subprocess.run(["rsvg-convert", "-w", str(width), "-o", out, src]).returncode == 0: return out
+        flat = re.sub(r' filter="url\(#[^"]*"', "", svg).encode() if quick else None         # given on stdin: an arko SVG names no file beside it
+        if subprocess.run(["rsvg-convert", "-w", str(width), "-o", out] + ([] if quick else [src]), input=flat).returncode == 0: return out
     home = os.path.expanduser("~")
     chromes = (["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"]
                + [os.path.join(os.environ[v], *p) for p in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe"))

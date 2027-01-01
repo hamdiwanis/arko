@@ -4,10 +4,10 @@ import math, os, re, sys
 from diagram import VERSION, FORMS, HEADS, Diagram, drawn_by_arko, logos, styles, text_width
 import diagram
 
-USAGE = """Draw a diagram from a spec:  arko.py [options] spec.txt | diagram.svg
+USAGE = """Draw a diagram from a spec:  arko.py [options] spec.txt | diagram.svg ...
 Writes the SVG with the spec stored inside it, prints its size and the problems the checker finds, and renders
 a preview PNG in the temp folder. A diagram is one file: when the check is clean the spec file is removed, and
-the SVG itself can be given back to redraw it.
+the SVG itself can be given back to redraw it. Several files are drawn one after another: arko.py docs/*.svg
   --keep            leave the spec file        --no-png        no preview
   --style NAME      draw in this style         --out-dir DIR   write the SVG there
   --png FILE        also write a PNG to keep   --strict        exit with 2 when the checker finds a problem
@@ -179,7 +179,7 @@ def temp(svg_path):
 def preview(svg_path, width, to=None):
     try:
         from render import render
-        return render(svg_path, to or os.path.join(temp(svg_path), os.path.basename(svg_path)[:-4] + ".png"), width)
+        return render(svg_path, to or os.path.join(temp(svg_path), os.path.basename(svg_path)[:-4] + ".png"), width, quick=to is None)
     except Exception:
         return None
 
@@ -588,12 +588,12 @@ def run(path, style=None, out_dir=None, png=True, keep=False, strict=False, png_
     try: source = open(path, encoding="utf-8-sig").read()
     except OSError as e: sys.exit(f"arko: {e}")
     except UnicodeDecodeError: sys.exit(f"arko: {path} is not UTF-8 text: save the spec as UTF-8")
-    from_svg = path.lower().endswith(".svg")
+    from_svg = path.lower().endswith(".svg"); diagram.EXTRA.clear()
     if from_svg:
         diagram.EXTRA.update(kept_logos(source)); source = stored(source)
         if source is None: sys.exit(f"arko: {path} holds no spec (it was not written by arko, or the spec was removed)")
     source = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", source)     # characters no XML file may hold
-    diagram.LOGO_DIRS.insert(0, os.path.join(here, "logos"))
+    diagram.LOGO_DIRS[:] = [os.path.join(here, "logos"), diagram.LOGO_DIR]
     try:
         at = str
         if not from_svg and "include" in source:                      # a redrawn SVG reads no other file
@@ -652,6 +652,22 @@ def run(path, style=None, out_dir=None, png=True, keep=False, strict=False, png_
         sys.exit(f"arko: {path}: {e} is not a node, group or kind in this spec")
 
 
+def run_all(paths, **kw):
+    """Draw several files in one go, which saves starting Python for each. A mistake in one is told and the rest are
+    drawn; an SVG without a spec, such as a logo or an animated copy, is passed over. Exits as the worst of them would have."""
+    worst = 0
+    for p in paths:
+        try:
+            if p.lower().endswith(".svg") and os.path.isfile(p) and TAG[0] not in open(p, encoding="utf-8", errors="replace").read():
+                print(f"{show(p)}: passed over, it holds no spec", file=sys.stderr); continue
+            run(p, **kw)
+        except OSError as e: print(f"arko: {e}", file=sys.stderr); worst = max(worst, 1)
+        except SystemExit as e:
+            if isinstance(e.code, str): print(e.code, file=sys.stderr)
+            worst = max(worst, e.code if isinstance(e.code, int) else 1)
+    if worst: sys.exit(worst)
+
+
 def outdated(paths):
     """Print this arko's version, then each diagram under paths that an older one drew, with the command that redraws it."""
     print(f"arko {VERSION}")
@@ -701,5 +717,7 @@ def main(args):
             i = args.index(flag)
             if i + 1 >= len(args): sys.exit(f"arko: {flag} needs a value")
             kw[key] = args[i + 1]; del args[i:i + 2]
-    if len(args) != 1 or args[0].startswith("--"): sys.exit(USAGE)
-    run(args[0], **kw)
+    if not args or any(a.startswith("--") for a in args): sys.exit(USAGE)
+    if len(args) == 1: run(args[0], **kw); return
+    if "png_to" in kw: sys.exit("arko: --png names one picture, so it goes with one diagram")
+    run_all(args, **kw)

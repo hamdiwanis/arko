@@ -1128,7 +1128,12 @@ class Diagram:
 
     def _unique(self, svg, extra=""):
         """A drawing whose gradients and shadow have ids of its own. Several SVGs may stand inline in one page, where the
-        first of two equal ids answers for both, and answers nothing while it is hidden. The same spec always gets the same ids."""
+        first of two equal ids answers for both, and answers nothing while it is hidden. The same spec always gets the same ids.
+        Those nothing in the drawing uses are left out."""
+        a = svg.find("<defs>"); b = svg.find("</defs>", a) + 7
+        if a >= 0:
+            defs = re.sub(r'<(linearGradient|filter) id="([^"]+)".*?</\1>', lambda m: m.group(0) if f'="url(#{m.group(2)})"' in svg else "", svg[a:b])
+            svg = svg[:a] + (defs if defs != "<defs></defs>" else "") + svg[b:]
         tag = f"a{zlib.crc32(repr((self.label, self.metadata, self.order, self.W, self.H, extra)).encode()):08x}-"
         for start in ('<linearGradient id="', '<filter id="', '="url(#'): svg = svg.replace(start, start + tag)      # a quote in a label is &quot;, so no text looks like these
         return svg
@@ -1146,10 +1151,10 @@ class Diagram:
     def svg(self):
         return self._unique(self._open(self.H) + self._body()) + self.metadata + '</svg>'
 
-    def _png(self, svg_path, width=None):
+    def _png(self, svg_path, width=None, quick=False):
         try:
             from render import render
-            return render(svg_path, svg_path[:-4] + ".png", width or min(1600, int(self.W * 1.6)))
+            return render(svg_path, svg_path[:-4] + ".png", width or min(1600, int(self.W * 1.6)), quick)
         except Exception:
             return None
 
@@ -1188,7 +1193,7 @@ class Diagram:
             cols = 2 if len(sheet) > 1 else 1; rows = -(-len(sheet) // cols); sp = (os.path.join(sheet_dir, os.path.basename(path)[:-4]) if sheet_dir else path[:-4]) + "-frames.svg"
             cells = ''.join(s.replace('<svg xmlns="http://www.w3.org/2000/svg" ', f'<svg x="{(i % cols) * (self.W + 12)}" y="{(i // cols) * (H + 12)}" ', 1) for i, s in enumerate(sheet))
             write(sp, f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cols * (self.W + 12) - 12} {rows * (H + 12) - 12}">{cells}</svg>')
-            shot = self._png(sp, min(1900, int(cols * (self.W + 12) * 1.1)))
+            shot = self._png(sp, min(1900, int(cols * (self.W + 12) * 1.1)), quick=True)
             if shot: os.remove(sp)
         print(f"{name or path}: {len(frames)} frames, {(len(frames) + 1) * seconds:.0f}s loop" + (f"\n  look at {shot} (all frames)" if shot else ""), file=sys.stderr)
 
