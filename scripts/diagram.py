@@ -179,14 +179,12 @@ def themed(light, dark, switch=False):
     SVG. That needs the SVG inline in the page: a page cannot reach into an <img>."""
     a, b = _VALUE.split(light), _VALUE.split(dark)
     if len(a) != len(b) or a[::2] != b[::2]: raise ValueError("the light and dark drawings differ in more than colour")
-    rules, cls, at = {}, {}, None
-    for i in range(len(a)):
-        if i % 2 == 0:
-            tag = None
-            for tag in _TAG.finditer(a[i]): pass
-            if tag: at = (i, tag.end())                           # the element the next values belong to
-        elif a[i] != b[i]:
-            attr = _NAME.search(a[i - 1]).group()
+    rules, cls = {}, {}
+    for i in range(1, len(a), 2):
+        if a[i] != b[i]:
+            attr = _NAME.search(a[i - 1]).group(); j = i - 1; tags = _TAG.findall(a[j])
+            while not tags: j -= 2; tags = _TAG.findall(a[j])     # the element this value belongs to: looked for only where the two differ
+            at = (j, a[j].rindex(tags[-1]) + len(tags[-1]))
             if attr not in THEMED: raise ValueError(f"the light and dark drawings differ in {attr}")
             c = THEMED[attr] + re.sub(r"\W", "_", b[i]).strip("_"); rules[c] = f"{attr}:{b[i]}"
             if c not in cls.setdefault(at, []): cls[at].append(c)
@@ -868,8 +866,9 @@ class Diagram:
             if not e.get("curve"): continue
             line = self._curve(e); own = [n for n, r in list(self.rect.items()) + list(self.grp.items()) for p in (e["pts"][0], e["pts"][-1]) if on_border(p, r) or n in self.outline and on_outline(p, self.outline[n])]
             pieces = list(zip(line, line[1:])); bits += [(id, a, b) for a, b in pieces]
+            lo, hi = [min(p[k] for p in line) for k in (0, 1)], [max(p[k] for p in line) for k in (0, 1)]
             for n, r in self.rect.items():
-                if n not in own and any(seg_rect(a, b, r) for a, b in pieces): P.append(f"edge {id} passes through {n}")
+                if n not in own and seg_rect(lo, hi, r) and any(seg_rect(a, b, r) for a, b in pieces): P.append(f"edge {id} passes through {n}")
         if bits: P += self._curve_crossings(segs, bits)
         for i, (e1, a, b) in enumerate(segs):
             for e2, c, d in segs[i + 1:]:
@@ -1131,7 +1130,8 @@ class Diagram:
         """A drawing whose gradients and shadow have ids of its own. Several SVGs may stand inline in one page, where the
         first of two equal ids answers for both, and answers nothing while it is hidden. The same spec always gets the same ids."""
         tag = f"a{zlib.crc32(repr((self.label, self.metadata, self.order, self.W, self.H, extra)).encode()):08x}-"
-        return re.sub(r'(<(?:linearGradient|filter) id="|="url\(#)', lambda m: m.group(1) + tag, svg)
+        for start in ('<linearGradient id="', '<filter id="', '="url(#'): svg = svg.replace(start, start + tag)      # a quote in a label is &quot;, so no text looks like these
+        return svg
 
     def _body(self):
         return ''.join(self._node(i) if k == "n" else self._edge(i) for k, i in self.order) + ''.join(self.extra)
@@ -1177,8 +1177,8 @@ class Diagram:
         A group named in a frame keeps its border and label but shows the dimmed things inside it.
         Also writes <path>-frames.png: every frame side by side in one picture, to look at once.
         stills: optional path prefix; also writes prefix-1.svg, prefix-2.svg ... (one static SVG per frame)."""
-        text, sheet = self._animation(title, frames, seconds); H = self.H + 44; files = sheet
-        if self.twin: dark = self.twin._animation(title, frames, seconds); text = themed(text, dark[0], self.switch); files = [themed(*s, self.switch) for s in zip(sheet, dark[1])]
+        text, sheet = self._animation(title, frames, seconds, bool(png or stills)); H = self.H + 44; files = sheet
+        if self.twin: dark = self.twin._animation(title, frames, seconds, bool(stills)); text = themed(text, dark[0], self.switch); files = [themed(*s, self.switch) for s in zip(sheet, dark[1])]
         for i in range(1, len(frames) + 1):
             if stills: write(f"{stills}-{i}.svg", files[i - 1])
         for p in self.captions(title, frames) if name is None else (): print("  - " + p, file=sys.stderr)      # arko.py counts them with check()'s
@@ -1197,10 +1197,10 @@ class Diagram:
         return [f"{what} is wider than the canvas: shorten it" for what, t in [("the title of the animation", title)] + [(f"caption of frame {i}", f[0]) for i, f in enumerate(frames, 1)]
                 if text_width(t, 16, True) > self.W - 20]
 
-    def _animation(self, title, frames, seconds):
-        """The animated SVG, and one still SVG per frame."""
+    def _animation(self, title, frames, seconds, stills=True):
+        """(the animated SVG, one still SVG per frame). stills: False when nobody will look at them, which saves most of the work."""
         if not frames: raise ValueError("an animation needs at least one frame")
-        N = len(frames) + 1; T = N * seconds; f = min(0.35, seconds / 4) / T; H = self.H + 44
+        N = len(frames) + 1; T = N * seconds; f = min(0.35, seconds / 4) / T; H = self.H + 44; body = self._body()
         def anim(i):
             a, b = i / N, (i + 1) / N
             if i == 0: return f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;{b - f:.4f};{b:.4f};{1 - f:.4f};1" dur="{T}s" repeatCount="indefinite"/>'
@@ -1208,12 +1208,13 @@ class Diagram:
             return f'<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;{a:.4f};{a + f:.4f};{b - f:.4f};{b:.4f};1" dur="{T}s" repeatCount="indefinite"/>'
         cap0 = f'<text x="{self.X0 + self.W / 2}" y="{self.Y0 + self.H + 24}" font-size="16" font-weight="600" text-anchor="middle" fill="{self.ink}">{esc(title)}</text>'
         o = [self._open(H, ", animated")]; sheet = []
-        o.append(f'<g>{self._body()}<animate attributeName="opacity" values="1;1;0.16;0.16;1" keyTimes="0;{1 / N - f:.4f};{1 / N:.4f};{1 - f:.4f};1" dur="{T}s" repeatCount="indefinite"/></g>')
+        o.append(f'<g>{body}<animate attributeName="opacity" values="1;1;0.16;0.16;1" keyTimes="0;{1 / N - f:.4f};{1 / N:.4f};{1 - f:.4f};1" dur="{T}s" repeatCount="indefinite"/></g>')
         o.append(f'<g>{cap0}{anim(0)}</g>')
         for i, (cap, nodes, edges) in enumerate(frames, 1):
             g = self._frame(nodes, edges, cap)
             o.append(f'<g opacity="0">{g}{anim(i)}</g>')
-            still = self._open(H) + f'<g opacity="0.16">{self._body()}</g>' + g.replace("<animate", "<!-- ").replace('repeatCount="indefinite"/>', "-->") + '</svg>'
+            if not stills: continue
+            still = self._open(H) + f'<g opacity="0.16">{body}</g>' + g.replace("<animate", "<!-- ").replace('repeatCount="indefinite"/>', "-->") + '</svg>'
             sheet.append(self._unique(still, i))
         o.append('</svg>')
         return self._unique(''.join(o), "animated"), sheet
