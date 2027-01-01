@@ -86,13 +86,13 @@ Every save runs `check()` and prints what it finds, so Claude fixes the drawing 
 
 ```text
 out.svg: 1072x310px, 12 nodes, 14 arrows (13 straight)
-  3 problems; look at /tmp/arko-501/out.png
+  3 problems; look at /tmp/arko-501/5d41402a/out.png
   - labels of edge web_rest and edge web_ws overlap
   - edge retry passes through attempt_failed
   - canvas is 1072px wide: in an 800px column the 12px text shows at 9.0px. Aim for 900 or less, or split the diagram
 ```
 
-It reports text that overflows its box, arrows that cross or pass through a box, two arrows drawn on one
+It reports text that overflows its box, arrows (curved ones too) that cross or pass through a box, two arrows drawn on one
 line, arrow ends that touch nothing, overlapping boxes and labels, a label over a group's title, a node inside
 a group it is not part of, needless bends and detours, and a canvas that is too wide or mostly empty. A mistake
 in the spec itself (a misspelt kind or option, an id declared twice or never declared) stops the run with its
@@ -223,7 +223,7 @@ mirrors a diagram for right-to-left readers.
 A node takes `href=` and `tip=`, which work where the SVG is inline in a page or opened by itself (not through
 `<img>`), and `fill=`, `stroke=`, `ink=` or `opacity=` to point one thing out. `class hot fill=#FEE2E2 api db*`
 names a look and the nodes that wear it, `db*` being every id that starts with db. Text takes `**bold**`,
-`*italic*` and `` `code` ``; `set` and `include` share a name or a file of lines between specs.
+`*italic*` and `` `code` ``. Without `ink=`, text on a `fill=` turns dark or light when that is what it takes to read it. `set` and `include` share a name or a file of lines between specs.
 
 ```coffee
 class down fill="#FEE2E2" stroke="#DC2626" ink="#7F1D1D"
@@ -293,7 +293,7 @@ python3 scripts/arko.py spec.txt
 ```
 
 This writes `spec.svg` with the spec inside it and removes `spec.txt` once the check is clean
-(`--keep` leaves it). `--png out.png` also writes a PNG to keep.
+(`--keep` leaves it). It writes over an SVG only when Arko drew it. `--png out.png` also writes a PNG to keep.
 
 The format is described in [SKILL.md](SKILL.md), the page Claude reads every time, and
 [REFERENCE.md](REFERENCE.md), which it opens only for the rarer parts. The specs in `examples/` produce every
@@ -317,7 +317,8 @@ python3 ~/.claude/skills/arko/scripts/arko.py --version docs
 
 If the redraw stops at a line of the spec, that line has a mistake an older version let through. The SVG
 is left as it was. Get the spec out with `--spec diagram.svg > diagram.txt`, fix that line, and draw
-`diagram.txt`: it writes `diagram.svg` again.
+`diagram.txt`: it writes `diagram.svg` again. A diagram in the `sketch` or `mono` style, which Arko no longer
+has, is redrawn in the default one.
 
 ## What it leaves out
 

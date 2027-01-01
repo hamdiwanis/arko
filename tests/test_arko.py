@@ -219,7 +219,97 @@ class Features(Case):
         self.refused('node a logo=bad "Bad"\ngrid\n  a\n', "path")
 
 
+    def test_text_stays_readable_on_a_fill(self):
+        svg = self.clean('node a "Pale" "second" fill=#FEE2E2\nnode b "Deep" fill=navy\nnode c "Own" fill=#FEE2E2 ink=#7F1D1D\ngrid\n  a b c\n')
+        ink = lambda t: re.search(rf'<text [^>]*?fill="([^"]*)"[^>]*>{t}</text>', svg).group(0)
+        self.assertNotIn("class=", ink("Pale")); self.assertIn('fill="#0F172A"', ink("Pale"))      # dark in the light drawing and in the dark one
+        self.assertIn("f0F172A", ink("second"))                                                    # grey in the light one, dark in the dark one
+        self.assertIn('fill="#F8FAFC"', ink("Deep")); self.assertIn('fill="#7F1D1D"', ink("Own"))
+        svg = self.clean('style dark\nnode t table "orders" "id | uuid" fill=#FEE2E2\ngrid\n  t\n', name="t")
+        self.assertIn('fill="#E6EDF3"', ink("orders")); self.assertIn('fill="#0F172A"', ink("id"))     # the title is on its own band
+
+    def test_ids_do_not_clash_in_one_page(self):
+        ids = lambda svg: set(re.findall(r'<(?:linearGradient|filter) id="([^"]+)"', svg))
+        anim = 'animate a-steps.svg "T"\n  frame "1" nodes=a\n'
+        a, b = self.clean(FLOW + anim, name="a"), self.clean(FLOW + "link a b\n", name="b"); steps = read(self.path("a-steps.svg"))
+        for x, y in ((a, b), (a, steps)): self.assertTrue(ids(x)); self.assertFalse(ids(x) & ids(y))
+        for svg in (a, b, steps): self.assertEqual(set(re.findall(r'"url\(#([^)]+)\)"', svg)) - ids(svg), set())
+        self.assertEqual(a, self.clean(FLOW + anim, name="a"))
+
+    def test_group_title_and_tall_spans_have_room(self):
+        for style in ("aurora", "classic"):
+            svg = self.clean(f'style {style}\nnode a "A"\nnode b "B"\ngrid\n  a b\ngroup g "A title much wider than the box under it" a\n')
+            self.assertGreater(float(re.search(r'<rect x="[^"]*" y="[^"]*" width="([^"]*)"[^>]*rx="1[46]"', svg).group(1)), 240)
+        self.clean('node t table "t" ' + " ".join(f'"row {i}"' for i in range(12)) + '\nnode a "A"\nnode b "B"\nnode c "C"\nnode d "D"\ngrid\n  t a\n  t b\n  c d\n')
+        self.clean('seq\n  actor a "A"\n  actor b "B"\n  frame "a title a good deal wider than the two actors under it are"\n    msg a b "x"\n  end\n')
+
+    def test_actor_ids_are_free(self):
+        svg = self.clean('seq\n  actor note1 "Notes"\n  actor frame0 "Frames"\n  msg note1 frame0 "hi"\n  note note1 "a note"\n  frame "case"\n    msg frame0 note1 "yo"\n  end\n')
+        for word in ("Notes", "Frames", "a note", "case"): self.assertEqual(svg.count(f">{word}<"), 1, word)
+
+    def test_link_ids(self):
+        three = 'node a "A"\nnode b "B"\nnode c "C"\ngrid\n  a b c\n'
+        self.clean(three + 'link l2 a b\nlink b c\nanimate d-s.svg "T"\n  frame "1" edges=l2,l3\n')
+        self.clean(three + "link a b\nlink l1 b c\n")
+        self.refused(three + "link x a b\nlink x b c\n", "declared twice")
+
+    def test_quoted_values(self):
+        svg = self.clean('node a logo="redis" class="hot" tip="says \\"hi\\"" "A"\nnode b "B"\nclass hot fill="#FEE2E2"\ngrid gap_x="a, b"\n  a b\nlink a b head="one" shift="4"\n')
+        self.assertIn("#FEE2E2", svg); self.assertIn("says &quot;hi&quot;", svg)
+
+    def test_options_that_do_nothing_are_told(self):
+        r, _ = self.draw(FLOW + "link a b via=v side=t\n"); self.assertIn("via=v does nothing", r.stderr); self.assertIn("side=t does nothing", r.stderr)
+        self.assertIn("no problems", r.stderr)
+
+    def test_retired_styles(self):
+        r, svg = self.draw("style sketch\n" + FLOW); self.assertIn("no longer has the style sketch", r.stderr); self.assertIn("prefers-color-scheme", svg)
+        r = arko("--no-png", self.path("d.svg")); self.assertNotIn("sketch", r.stderr)             # told once: the SVG stores the style it was drawn in
+        r, _ = self.draw(FLOW, "--style", "sketch", ok=False); self.assertEqual(r.returncode, 1)
+
+
 class Mistakes(Case):
+    def test_no_script_in_a_link(self):
+        for href in ("javascript:alert(1)", "java\\nscript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "data:text/html,x"):
+            self.refused(f'node a "A" href="{href}"\ngrid\n  a\n', "http")
+        for href in ("https://example.com/a?b=c:d", "mailto:a@example.com", "docs/a.html#x:y", "/a b"): self.clean(f'node a "A" href="{href}"\ngrid\n  a\n')
+
+    def test_curves_are_checked(self):
+        r, _ = self.draw('node a "A"\nnode b "B"\nnode c "C"\ngrid\n  a b c\nlink a c curve\n'); self.assertIn("edge l1 passes through b", r.stderr)
+        r, _ = self.draw('node a "A"\nnode b "B"\nnode c "C"\nnode d "D"\ngrid\n  a b\n  c d\nlink a d curve\nlink c b curve\n'); self.assertIn("edges l1 and l2 cross", r.stderr)
+        self.clean('node a "A"\nnode b "B"\nnode c "C"\ngrid\n  a b\n  - c\nlink a b curve\nlink a c curve\n')
+
+    def test_only_arko_drawings_are_written_over(self):
+        mine = '<svg xmlns="http://www.w3.org/2000/svg"><!-- by hand --></svg>'
+        self.write("d.svg", mine); r = arko("--no-png", self.write("s.txt", "out d.svg\n" + FLOW))
+        self.assertEqual(r.returncode, 1); self.assertIn("arko did not draw it", r.stderr); self.assertEqual(read(self.path("d.svg")), mine); self.assertTrue(os.path.exists(self.path("s.txt")))
+        self.write("s.txt", FLOW + 'animate d.svg "T"\n  frame "1" nodes=a\n'); r = arko("--no-png", self.path("s.txt"))
+        self.assertEqual(r.returncode, 1); self.assertEqual(read(self.path("d.svg")), mine); self.assertFalse(os.path.exists(self.path("s.svg")))
+        os.remove(self.path("d.svg")); self.clean(FLOW); self.clean(FLOW + "link a b\n")                # its own, again
+
+    def test_previews_do_not_share_a_file(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts")); self.addCleanup(sys.path.pop, 0)
+        from spec import temp
+        a, b = (temp(os.path.join(self.dir, d, "d.svg")) for d in ("one", "two")); self.addCleanup(os.rmdir, a); self.addCleanup(os.rmdir, b)
+        self.assertNotEqual(a, b); self.assertEqual(a, temp(os.path.join(self.dir, "one", "other.svg")))
+
+    def test_lines_are_counted_in_their_own_file(self):
+        self.write("common.txt", 'node x "X"\nnode y "Y"\n\n')
+        self.refused("include common.txt  # shared\ngrid\n  x y\nlink x nope\n", "line 5: ")           # the out line draw() adds is line 1
+        self.write("common.txt", 'node x "X"\nnode y servce "Y"\n'); self.refused('include "common.txt"\ngrid\n  x y\n', "line 2 of common.txt")
+        r, _ = self.draw('node a "A"\nlink a\n', "--style", "dark", ok=False); self.assertIn("line 3:", r.stderr)
+
+    def test_animations(self):
+        self.refused(FLOW + 'animate x.svg "T"\n', "no frames")
+        self.clean(FLOW + 'animate d-s.svg "T" seconds=0.2\n  frame "1" nodes=a\n')
+        for times in re.findall(r'keyTimes="([^"]*)"', read(self.path("d-s.svg"))):
+            t = [float(x) for x in times.split(";")]; self.assertEqual(t, sorted(t)); self.assertGreaterEqual(t[0], 0)
+        r, _ = self.draw(FLOW + 'animate d-s.svg "T"\n  frame "' + "wide " * 30 + '" nodes=a\n', "--strict", ok=False)
+        self.assertEqual(r.returncode, 2); self.assertIn("caption of frame 1", r.stderr)
+
+    def test_numbers_and_colours(self):
+        for bad in ("link a b shift=nan", "link a b shift=inf", "link a b at=1.2.3,4", "link a b color=#12345", 'legend line="x",#zz'): self.refused(FLOW + bad + "\n", "line 6")
+        self.refused('node a "A" fill=#12345\ngrid\n  a\n', "#12345"); self.refused('node a "A"\nnode b "B"\ngrid gap_x=nan\n  a b\n', "gap_x")
+
     def test_comment_after_a_quote(self):
         svg = self.clean('node a "A"# the first\nnode b "B" # the second\ngrid\n  a b\n')
         self.assertNotIn("&quot;", svg.split("</metadata>")[-1])

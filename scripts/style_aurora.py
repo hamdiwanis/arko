@@ -126,6 +126,12 @@ class Style(Diagram):
         self.labels.append((id, x + 8, y + 9, x + 24 + text_width(label, 11.5, True), y + 26))      # a little wider, so an arrow brushing the title is reported
         self.grp[id] = (x, y, w, h); self.order.append(("n", id))
 
+    def title_width(self, label):
+        return text_width(label, 11.5, True) + 30
+
+    def _band(self, id):
+        return None                                           # a table's title stands on the card itself
+
     def frame(self, id, x, y, w, h, label):
         tw = text_width(label, 11, True) + 16
         self.draw[id] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{self.panel}" stroke="{self.panel_c}"/>'

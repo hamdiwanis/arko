@@ -1,7 +1,7 @@
 """Read a spec, draw it, check it: everything arko.py does. It is a module so that Python keeps it compiled between runs.
 The format is described in SKILL.md and REFERENCE.md."""
-import os, re, sys
-from diagram import VERSION, FORMS, HEADS, Diagram, logos, styles, text_width
+import math, os, re, sys
+from diagram import VERSION, FORMS, HEADS, Diagram, drawn_by_arko, logos, styles, text_width
 import diagram
 
 USAGE = """Draw a diagram from a spec:  arko.py [options] spec.txt | diagram.svg
@@ -20,11 +20,13 @@ STATEMENTS = ("label", "out", "style", "node", "grid", "group", "link", "seq", "
 FLAGS = ("dashed", "thick", "line", "both", "curve")                    # the words a link takes after its ends
 CYCLE = ("screen", "runtime", "store", "bad", "service", "external")    # the colours branches, lanes and columns take in turn
 LOOKS = ("fill", "stroke", "ink", "opacity")                            # a node's own colours, on its line or from a class
+COLOUR = re.compile(r"#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})|[A-Za-z]+")
+RETIRED = ("sketch", "mono")                                            # styles arko no longer has: a diagram that names one is drawn in the default
 
 
 class SpecError(Exception):
-    def __init__(self, message, line=None):
-        super().__init__(message); self.line = line
+    def __init__(self, message, line=None, where=None):
+        super().__init__(message); self.line, self.where = line, where          # where: the line as it is printed, when it is not line of the spec itself
 
 
 def closest(word, choices):
@@ -75,35 +77,36 @@ def items(value):
 
 
 def split(toks):
-    """(bare words, quoted texts, {key: value}) of the tokens after the keyword."""
+    """(bare words, quoted texts, {key: value}) of the tokens after the keyword. A value may be in quotes: logo="redis"."""
     words, texts, opts = [], [], {}
     for t in toks:
         if t.startswith('"'): texts.append(text(t))
-        elif "=" in t and not t.startswith("="): k, v = t.split("=", 1); opts.setdefault(k, []).append(v)
+        elif "=" in t and not t.startswith("="): k, v = t.split("=", 1); opts.setdefault(k, []).append(v if k in ("gap_x", "gap_y") else unq(v))     # a gap is a list, whose quotes say what is a label
         else: words.append(t)
     return words, texts, opts
 
 
 def unq(v):
-    return text(v) if v and v.startswith('"') else v
+    return text(v) if re.fullmatch(r'"(?:\\.|[^"\\])*"', v or "", re.S) else v
 
 
 def looks(opts):
-    """The fill=, stroke=, ink= and opacity= of a line, checked. A value may be in quotes: fill="#FEE2E2"."""
+    """The fill=, stroke=, ink= and opacity= of a line, checked."""
     out = {}
     for k in LOOKS:
-        v = unq(one(opts, k))
+        v = one(opts, k)
         if v is None: continue
         if k == "opacity":
             if not 0 < number(v, "opacity") <= 1: raise SpecError(f"opacity is between 0 and 1, not {v}")
-        elif not re.fullmatch(r"#[0-9A-Fa-f]{3,8}|[A-Za-z]+", v): raise SpecError(f"{k}= takes a colour such as #E0E7FF or a colour's name, not '{v}'")
+        elif not COLOUR.fullmatch(v): raise SpecError(f"{k}= takes a colour such as #E0E7FF or a colour's name, not '{v}'")
         out[k] = v
     return out
 
 
 def linked(opts):
     """(href, tooltip) of a line, either None. A link goes to a web page, a mail address, or a path."""
-    href, tip = unq(one(opts, "href")), unq(one(opts, "tip"))
+    href, tip = one(opts, "href"), one(opts, "tip")
+    if href: href = re.sub(r"[\t\n\r]", "", href).lstrip("".join(map(chr, range(33))))      # a browser drops these before it reads the address, so the check below does too
     m = re.match(r"\s*([A-Za-z][A-Za-z0-9+.-]*):", href or "")
     if m and m.group(1).lower() not in ("http", "https", "mailto"): raise SpecError(f"href= takes an http, https or mailto address or a path, not {m.group(1)}:")
     return (href, tip) if href or tip else None
@@ -125,13 +128,17 @@ def choice(opts, key, values):
 
 
 def number(v, what):
-    try: return float(v)
-    except ValueError: raise SpecError(f"{what} takes a number of pixels, not '{v}'")
+    try: x = float(v)
+    except ValueError: x = math.nan
+    if not math.isfinite(x): raise SpecError(f"{what} takes a number, not '{v}'")
+    return x
 
 
 def gaps(opts, key):
     if key not in opts: return None
     v = items(opts[key][-1])
+    for x in v:
+        if isinstance(x, float): number(x, key)
     return v[0] if len(v) == 1 else v
 
 
@@ -160,17 +167,19 @@ def with_style(source, style):
     return f"style {style}\n{source}"
 
 
-def temp():
-    """This user's own folder for previews, in the temp folder."""
-    import tempfile
+def temp(svg_path):
+    """Where the preview of this SVG goes: in the temp folder, a folder of this user's, and in it one for the SVG's own
+    folder, so two diagrams of the same name never share a preview."""
+    import tempfile, zlib
     d = os.path.join(tempfile.gettempdir(), f"arko-{os.getuid()}" if hasattr(os, "getuid") else "arko"); os.makedirs(d, mode=0o700, exist_ok=True)
+    d = os.path.join(d, f"{zlib.crc32(os.path.dirname(os.path.realpath(svg_path)).encode('utf-8', 'surrogateescape')):08x}"); os.makedirs(d, exist_ok=True)
     return d
 
 
 def preview(svg_path, width, to=None):
     try:
         from render import render
-        return render(svg_path, to or os.path.join(temp(), os.path.basename(svg_path)[:-4] + ".png"), width)
+        return render(svg_path, to or os.path.join(temp(svg_path), os.path.basename(svg_path)[:-4] + ".png"), width)
     except Exception:
         return None
 
@@ -182,32 +191,35 @@ def show(path):
     return rel if len(rel) < len(path) else path
 
 
-def include(source, base, depth=0):
-    """The spec with every `include file` line replaced by that file's lines, so that the SVG stores all of it."""
-    if "include" not in source: return source
+def include(source, base, name=None, depth=0):
+    """(line, where it is from) for every line of the spec, each `include file` line replaced by that file's lines, so
+    that the SVG stores all of it. Where: "7", or "2 of common.txt", for the messages about a mistake."""
     out = []
-    for raw in source.split("\n"):
-        toks = raw.split(None, 1)
-        if len(toks) == 2 and toks[0] == "include" and not raw[:1].isspace():
-            if depth > 4: raise SpecError("include goes more than five files deep: a file includes itself")
-            p = os.path.join(base, unq(toks[1].strip()))
-            try: out.append(include(open(p, encoding="utf-8-sig").read().rstrip("\n"), os.path.dirname(p), depth + 1))
-            except (OSError, UnicodeDecodeError) as e: raise SpecError(f"include: {e}")
-        else: out.append(raw)
-    return "\n".join(out)
+    for n, raw in enumerate(source.split("\n"), 1):
+        where = f"{n} of {name}" if name else str(n)
+        if not re.match(r"include\s", raw): out.append((raw, where)); continue
+        try: p = os.path.join(base, " ".join(unq(t) for t in tokens(raw)[1:])); known = tokens(raw)[1:]
+        except SpecError as e: raise SpecError(str(e), where=where)
+        if not known: raise SpecError("include needs the name of a file", where=where)
+        if depth > 4: raise SpecError("include goes more than five files deep: a file includes itself", where=where)
+        try: text = open(p, encoding="utf-8-sig").read().rstrip("\n")
+        except (OSError, UnicodeDecodeError) as e: raise SpecError(f"include: {e}", where=where)
+        out += include(text, os.path.dirname(p), os.path.basename(p), depth + 1)
+    return out
 
 
-def parse(source):
-    """The statements of a spec. Raises SpecError, with its line, for a word, option or id it does not know."""
+def parse(source, at=str):
+    """The statements of a spec. Raises SpecError, with its line, for a word, option or id it does not know.
+    at: the name of a line number in a message, when some lines came from an included file."""
     S = dict(label="", style=None, out=None, nodes=[], rows=[], grid={}, groups=[], links=[], actors=[], steps=None, legend=None, anim=None,
-             info={}, look={}, images={}, numbered=False, boxes=[], rtl=False, airy=False)
+             info={}, look={}, images={}, numbered=False, boxes=[], rtl=False, airy=False, retired=None)
     seen, refs, lines_of = {}, [], {}        # seen: (namespace, id) -> (what, line); refs: (line, id, what it must be, statement)
     block, stack, opened = None, [], []      # opened: (title, line) of the frames not yet closed by `end`
     names, classes, own, wears, busy, held = {}, {}, {}, {}, {}, []     # set names; class -> (looks, patterns); a node's own looks; its classes; open activations; lines of a block drawn at its end
 
     def declare(id, what, n, space="node"):
         if (space, id) in seen:
-            w, m = seen[(space, id)]; raise SpecError(f"{id} is declared twice: as {'an' if w[0] in 'aeiou' else 'a'} {w} on line {m}, and again here")
+            w, m = seen[(space, id)]; raise SpecError(f"{id} is declared twice: as {'an' if w[0] in 'aeiou' else 'a'} {w} on line {at(m)}, and again here")
         seen[(space, id)] = (what, n)
 
     def check_logo(opts):
@@ -223,13 +235,14 @@ def parse(source):
         if "class" in opts: wears[id] = (one(opts, "class").split(","), n)
 
     def close(n):
-        if opened: raise SpecError(f'frame "{opened[-1][0]}" on line {opened[-1][1]} has no `end`', opened[-1][1])
+        if opened: raise SpecError(f'frame "{opened[-1][0]}" on line {at(opened[-1][1])} has no `end`', opened[-1][1])
 
     def node(id, lines, kind, shape, n, logo=None):
         declare(id, "node", n); S["nodes"].append((id, lines, kind, shape, logo))
 
     def link(a, b, label=None, id=None, n=None, **o):
-        id = id or f"l{len(S['links']) + 1}"; declare(id, "link", n, space="edge"); S["links"].append((id, a, b, label, o))
+        if id: declare(id, "link", n, space="edge")
+        S["links"].append((id, a, b, label, o)); lines_of.setdefault("links", []).append(n)          # a link without an id gets one at the end, when the others are known
 
     def grid(rows, n, **gaps):
         w = max(len(r) for r in rows); S["rows"] = [r + [None] * (w - len(r)) for r in rows]; lines_of["rows"] = [n] * len(rows); S["grid"] = gaps
@@ -304,7 +317,7 @@ def parse(source):
             for name in lanes: node(f"lane_{name}", [f"**{name}**"], "neutral", "text", n)
             grid([[f"lane_{name}"] + [id if lane == name else None for id, lane in cells] for name in lanes], n, gap_x=24, gap_y=26)
 
-    for n, raw in enumerate(source.splitlines(), 1):
+    for n, raw in enumerate(source.split("\n"), 1):
         try:
             if names and "$" in raw: raw = re.sub(r"\$\{(\w+)\}|\$(\w+)", lambda m: names.get(m.group(1) or m.group(2), m.group(0)), raw)
             toks = tokens(raw)
@@ -377,6 +390,8 @@ def parse(source):
                 S["rtl"] = words == ["rtl"]
             elif key == "style":
                 if len(words) != 1: raise SpecError(f"style needs one name: {', '.join(styles())}")
+                S["retired"] = words[0] if words[0] in RETIRED else None
+                if S["retired"]: S["style"] = None; continue
                 if words[0] not in styles(): raise unknown("style", words[0], styles())
                 S["style"] = words[0]
             elif key == "out":
@@ -398,17 +413,17 @@ def parse(source):
                 if not bare and not texts and shape != "image": raise SpecError(f'node {words[0]} needs its name in quotes: node {words[0]} "Name"')
                 if one(opts, "logo") and shape not in ("box", "store"): raise SpecError(f"only a box or a store carries a logo, not a {shape}")
                 if (shape == "image") != ("image" in opts): raise SpecError('an image node names its picture, and only an image node does: node pic image image=photo.png "Caption"')
-                if shape == "image": S["images"][words[0]] = unq(one(opts, "image"))
+                if shape == "image": S["images"][words[0]] = one(opts, "image")
                 if shape in ("note", "code", "table"): texts = [l for t in texts for l in t.split("\n")]
                 dress(words[0], opts, n); node(words[0], texts, kind, shape, n, check_logo(opts))
             elif key == "grid":
                 allow(opts, "gap_x", "gap_y")
                 if words or texts: raise SpecError("grid takes only gap_x= and gap_y=; its rows go on the indented lines under it")
-                if "grid" in lines_of: raise SpecError(f"a spec has one grid, and there is one on line {lines_of['grid']}")
+                if "grid" in lines_of: raise SpecError(f"a spec has one grid, and there is one on line {at(lines_of['grid'])}")
                 block = "grid"; lines_of["grid"] = n; S["grid"] = dict(gap_x=gaps(opts, "gap_x"), gap_y=gaps(opts, "gap_y"))
             elif key in ("mindmap", "timeline", "kanban", "git"):
                 if rest: raise SpecError(f"{key} stands alone; its lines go indented under it")
-                if "grid" in lines_of: raise SpecError(f"a spec has one grid, mindmap, timeline, kanban or git block, and there is one on line {lines_of['grid']}")
+                if "grid" in lines_of: raise SpecError(f"a spec has one grid, mindmap, timeline, kanban or git block, and there is one on line {at(lines_of['grid'])}")
                 block = key; lines_of["grid"] = lines_of[key] = n
             elif key == "group":
                 allow(opts)
@@ -426,19 +441,19 @@ def parse(source):
                 if len(ends) < 2: raise SpecError('link needs FROM TO ["label"], with an ID first when an animation names it')
                 if len(ends) > 3: raise unknown("word in a link line", ends[3], FLAGS)
                 if len(texts) > 1: raise SpecError("a link has one label: write \\n inside it for a second line")
-                at = one(opts, "at"); shift = one(opts, "shift"); color = unq(one(opts, "color"))
-                if at is not None and not re.fullmatch(r"-?[\d.]+,-?[\d.]+", at): raise SpecError(f"at= takes X,Y in pixels, not '{at}'")
-                if color and not re.fullmatch(r"#[0-9A-Fa-f]{3,8}|[A-Za-z]+", color): raise SpecError(f"color= takes a colour such as #6366F1, not '{color}'")
+                xy = one(opts, "at"); shift = one(opts, "shift"); color = one(opts, "color")
+                if xy is not None and not re.fullmatch(r"-?(\d+\.?\d*|\.\d+),-?(\d+\.?\d*|\.\d+)", xy): raise SpecError(f"at= takes X,Y in pixels, not '{xy}'")
+                if color and not COLOUR.fullmatch(color): raise SpecError(f"color= takes a colour such as #6366F1, not '{color}'")
                 if ("line" in flags) + ("both" in flags) + ("head" in opts or "tail" in opts) > 1: raise SpecError("a link's ends are given once: by line, by both, or by head= and tail=")
-                refs += [(n, ends[-2], "end", "link"), (n, ends[-1], "end", "link")]; near = (unq(one(opts, "from")), unq(one(opts, "to")))
+                refs += [(n, ends[-2], "end", "link"), (n, ends[-1], "end", "link")]; near = (one(opts, "from"), one(opts, "to"))
                 link(ends[-2], ends[-1], (texts[0].split("\n") if "\n" in texts[0] else texts[0]) if texts and texts[0] else None, ends[0] if len(ends) == 3 else None, n,
                      shift=number(shift, "shift") if shift else 0, via=choice(opts, "via", ("h", "v")), side=choice(opts, "side", ("t", "b", "l", "r")),
-                     anchor=choice(opts, "anchor", ("start", "middle", "end")), color=color, at=tuple(float(v) for v in at.split(",")) if at else None,
+                     anchor=choice(opts, "anchor", ("start", "middle", "end")), color=color, at=tuple(float(v) for v in xy.split(",")) if xy else None,
                      dashed="dashed" in flags, thick="thick" in flags, line="line" in flags, both="both" in flags, curve="curve" in flags,
                      head=choice(opts, "head", HEADS), tail=choice(opts, "tail", HEADS), near=near if any(near) else None)
             elif key == "seq":
                 if texts or opts or words not in ([], ["numbered"]): raise SpecError("seq stands alone, or with numbered; its actors and messages go on the indented lines under it")
-                if "seq" in lines_of: raise SpecError(f"a spec has one seq block, and there is one on line {lines_of['seq']}")
+                if "seq" in lines_of: raise SpecError(f"a spec has one seq block, and there is one on line {at(lines_of['seq'])}")
                 block = "seq"; lines_of["seq"] = n; S["steps"] = []; stack = [S["steps"]]; S["numbered"] = bool(words)
             elif key == "legend":
                 kinds, lines = [], []
@@ -447,7 +462,7 @@ def parse(source):
                         v = items(t[5:])
                         if not v or not isinstance(v[0], str): raise SpecError('line= starts with the text to show: line="answer",dashed')
                         for x in v[1:]:
-                            if x not in ("dashed", "thick") and not (isinstance(x, str) and x.startswith("#")): raise unknown("line style", str(x), ("dashed", "thick"))
+                            if x not in ("dashed", "thick") and not (isinstance(x, str) and x.startswith("#") and COLOUR.fullmatch(x)): raise unknown("line style", str(x), ("dashed", "thick"))
                         lines.append((v[0], "dashed" in v[1:], "thick" in v[1:], next((x for x in v[1:] if isinstance(x, str) and x.startswith("#")), None)))
                     elif t.startswith('"'): raise SpecError('legend text goes after a kind: service="our code"')
                     elif t == "auto": kinds = "auto"
@@ -459,7 +474,7 @@ def parse(source):
             elif key == "animate":
                 allow(opts, "seconds")
                 if words and not words[0].lower().endswith(".svg"): raise SpecError("animate names the SVG to write first: it ends in .svg")
-                seconds = number(one(opts, "seconds", 4), "seconds")
+                seconds = number(one(opts, "seconds", 4), "seconds"); lines_of["animate"] = n
                 if seconds <= 0: raise SpecError("seconds is how long each frame shows: more than 0")
                 block = "animate"; S["anim"] = [words[0] if words else "out-animated.svg", texts[0] if texts else "", seconds, []]
             else: raise unknown("statement", key, STATEMENTS)
@@ -470,6 +485,13 @@ def parse(source):
             raise SpecError(f"'{raw.strip()}' is missing something", n)
     if block == "seq": close(None)
     if block in ("mindmap", "timeline", "kanban", "git"): built(block, lines_of[block])
+
+    for k, (id, *rest) in enumerate(S["links"]):           # l1, l2 ... by their place, or the next number no link took for itself
+        if id: continue
+        i = k + 1
+        while ("edge", f"l{i}") in seen: i += 1
+        declare(f"l{i}", "link", lines_of["links"][k], space="edge"); S["links"][k] = (f"l{i}", *rest)
+    if S["anim"] and not S["anim"][3]: raise SpecError('animate has no frames: put them on indented lines under it, such as frame "1 · The browser asks" nodes=web,api edges=a1', lines_of["animate"])
 
     # every id a line names must be declared, and placed where it is used
     nodes = {x[0] for x in S["nodes"]}; placed = {c for r in S["rows"] for c in r if c}; groups = {g[0] for g in S["groups"]}
@@ -504,7 +526,7 @@ def parse(source):
         elif what == "end": ok, known = id in placed or id in groups, placed | groups
         else: ok, known = id in placed or id in groups or id in actors, placed | groups | actors
         if ok: continue
-        if what in ("member", "end", "node") and id in nodes: raise SpecError(f"{id} is declared on line {seen[('node', id)][1]} but not placed in the grid", n)
+        if what in ("member", "end", "node") and id in nodes: raise SpecError(f"{id} is declared on line {at(seen[('node', id)][1])} but not placed in the grid", n)
         e = unknown({"member": "node", "end": "node or group", "node": "node, group or actor"}.get(what, what), id, sorted(known)); e.line = n; raise e
     order = [a[0] for a in S["actors"]]
     for (title, members), n in zip(S["boxes"], lines_of.get("boxes", [])):
@@ -573,11 +595,16 @@ def run(path, style=None, out_dir=None, png=True, keep=False, strict=False, png_
     source = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", source)     # characters no XML file may hold
     diagram.LOGO_DIRS.insert(0, os.path.join(here, "logos"))
     try:
-        if not from_svg: source = include(source, here)               # a redrawn SVG reads no other file
-        if style: source = with_style(source, style)                  # stored with the drawing, so the next redraw keeps the style
-        S = parse(source); images = {i: picture(p, here) for i, p in S["images"].items()}
-    except SpecError as e: sys.exit(f"arko: {path}" + (f", line {e.line}" if e.line else "") + f": {e}")
+        at = str
+        if not from_svg and "include" in source:                      # a redrawn SVG reads no other file
+            lines = include(source, here); source = "\n".join(l for l, _ in lines); at = lambda n: lines[n - 1][1]
+        if style:                                                     # stored with the drawing, so the next redraw keeps the style
+            n0 = source.count("\n"); source = with_style(source, style); added, was = source.count("\n") - n0, at; at = lambda n: was(n - added)
+        S = parse(source, at); images = {i: picture(p, here) for i, p in S["images"].items()}
+    except SpecError as e: sys.exit(f"arko: {path}" + (f", line {e.where or at(e.line)}" if e.where or e.line else "") + f": {e}")
     except OSError as e: sys.exit(f"arko: {path}: {e}")
+    if S["retired"]:
+        source = with_style(source, "auto"); print(f"note: arko no longer has the style {S['retired']}: drawn in the default one", file=sys.stderr)
 
     try:
         def draw(style):
@@ -594,12 +621,16 @@ def run(path, style=None, out_dir=None, png=True, keep=False, strict=False, png_
         auto = S["style"] in (None, "auto", "switch"); d = draw("aurora" if auto else S["style"])      # auto, the default: aurora, dark where the reader's system is
         if from_svg: out = os.path.join(out_dir, os.path.basename(path)) if out_dir else os.path.abspath(path)     # an SVG is redrawn where it is, whatever its spec says
         else: out = os.path.join(base, S["out"] or os.path.splitext(os.path.basename(path))[0] + ".svg")
+        anim = S["anim"] and (os.path.join(os.path.dirname(out), os.path.basename(S["anim"][0])) if from_svg else os.path.join(base, S["anim"][0]))
+        for f in (out, anim):
+            if f and not drawn_by_arko(f): sys.exit(f"arko: {path}: {show(f)} is there already and arko did not draw it: give this diagram another name, or move that file away")
         own = [n for n in dict.fromkeys([x[4] for x in S["nodes"]] + [a[3] for a in S["actors"]]) if n and not os.path.exists(os.path.join(diagram.LOGO_DIR, n + ".svg"))]
         carried = "".join(f"{n} {diagram.logo_data(n)[1] or '-'} {diagram.logo_data(n)[0]}\n" for n in own)          # logos that are not arko's own travel with the SVG
         d.metadata = metadata(source) + (f"{LOGOS[0]}\n{carried}{LOGOS[1]}\n" if carried else "")                  # written with the drawing in one step: a failed redraw leaves the old file whole
         d.fit()
         if auto: d.twin = draw("aurora-dark"); d.twin.metadata = d.metadata; d.twin.fit(); d.switch = S["style"] == "switch"     # one file, light or dark
-        P = d.save(out, quiet=True)
+        P = d.save(out, quiet=True) + (d.captions(S["anim"][1], S["anim"][3]) if anim else [])
+        for n in d.notes: print("note: " + n, file=sys.stderr)
         shot = preview(out, min(1600, int(d.W * 1.25))) if png else None
         print(f"{show(out)}: {d.W}x{d.H}px, {len(d.rect)} nodes, {len(d.edges)} arrows ({sum(len(e['pts']) == 2 for e in d.edges.values())} straight)", file=sys.stderr)
         seen = f"look at {shot}" if shot else "no preview: install rsvg-convert or Chrome to see the drawing" if png else ""
@@ -610,8 +641,8 @@ def run(path, style=None, out_dir=None, png=True, keep=False, strict=False, png_
             kept = preview(out, min(3200, int(d.W * 2)), os.path.abspath(png_to))
             print(f"  wrote {show(kept)}" if kept else f"  {png_to} not written: no renderer (install rsvg-convert or Chrome)", file=sys.stderr)
         if S["anim"]:
-            name, title, seconds, frames = S["anim"]; anim = os.path.join(os.path.dirname(out), os.path.basename(name)) if from_svg else os.path.join(base, name)
-            d.save_animated(anim, title, frames, seconds=seconds, png=png, sheet_dir=temp() if png else None, name=show(anim))
+            _, title, seconds, frames = S["anim"]
+            d.save_animated(anim, title, frames, seconds=seconds, png=png, sheet_dir=temp(anim) if png else None, name=show(anim))
         if not from_svg and not keep and not P:
             os.remove(path); print(f"  spec stored in {os.path.basename(out)}; {os.path.basename(path)} removed", file=sys.stderr)
         if strict and P: sys.exit(2)
